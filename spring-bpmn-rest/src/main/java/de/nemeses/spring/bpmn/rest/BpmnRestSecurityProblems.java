@@ -20,8 +20,10 @@ import jakarta.servlet.http.HttpServletResponse;
  * <p>
  * The {@code 401} response has no {@code WWW-Authenticate} header, so browsers do not open their HTTP Basic login
  * dialog for requests of the UI; clients send HTTP Basic credentials preemptively.
+ * <p>
+ * Also used by the security filter chain of the Camunda 7 REST API of {@code spring-bpmn-camunda7}.
  */
-class BpmnRestSecurityProblems implements AuthenticationEntryPoint, AccessDeniedHandler {
+public final class BpmnRestSecurityProblems implements AuthenticationEntryPoint, AccessDeniedHandler {
 
     @Override
     public void commence(final HttpServletRequest request, final HttpServletResponse response,

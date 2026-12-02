@@ -9,7 +9,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param basePath path prefix of all endpoints ({@code spring.bpmn.rest.base-path}); must start with {@code /}.
  * @param deploymentEnabled whether BPMN documents may be deployed at runtime with {@code POST /process-definitions}
  *            ({@code spring.bpmn.rest.deployment-enabled}); if {@code false}, that endpoint answers
- *            {@code 403 Forbidden}.
+ *            {@code 403 Forbidden}. Also applies to {@code POST /deployment/create} of the Camunda 7 REST API of
+ *            {@code spring-bpmn-camunda7}.
  * @param defaultPageSize number of items of a page if the request has no {@code size} parameter
  *            ({@code spring.bpmn.rest.default-page-size}); positive.
  * @param maxPageSize largest accepted {@code size} parameter; larger sizes are reduced to it
@@ -43,7 +44,8 @@ public record BpmnRestProperties(
 
     /**
      * Security of the REST API ({@code spring.bpmn.rest.security.*}), applied by {@code BpmnRestSecurityConfiguration}
-     * with Spring Security.
+     * with Spring Security. The same properties secure the Camunda 7 REST API of {@code spring-bpmn-camunda7}
+     * ({@code Camunda7SecurityConfiguration}).
      *
      * @param enabled whether the module secures the endpoints ({@code spring.bpmn.rest.security.enabled}); if
      *            {@code true} (the default) and Spring Security is not on the classpath, the application fails to
@@ -61,15 +63,21 @@ public record BpmnRestProperties(
     /**
      * The authority each operation of the REST API requires
      * ({@code spring.bpmn.rest.security.authority.<operation>}); empty or not set means that any authenticated user
-     * may call it.
+     * may call it. Each authority also covers the matching Camunda 7 REST endpoints of {@code spring-bpmn-camunda7};
+     * all other Camunda endpoints only need an authenticated user.
      *
-     * @param readDefinitions {@code GET /process-definitions/**} ({@code read-definitions}).
-     * @param deploy {@code POST /process-definitions} ({@code deploy}).
-     * @param readInstances {@code GET /process-instances/**} and {@code GET /user-tasks/**} ({@code read-instances}).
-     * @param startInstance {@code POST /process-instances} ({@code start-instance}).
+     * @param readDefinitions {@code GET /process-definitions/**}; Camunda {@code GET /process-definition/**} and
+     *            {@code GET /deployment/**} ({@code read-definitions}).
+     * @param deploy {@code POST /process-definitions}; Camunda {@code POST /deployment/create} ({@code deploy}).
+     * @param readInstances {@code GET /process-instances/**} and {@code GET /user-tasks/**}; Camunda
+     *            {@code GET /process-instance/**} and {@code GET /task/**} ({@code read-instances}).
+     * @param startInstance {@code POST /process-instances}; Camunda {@code POST /process-definition/{id}/start} and
+     *            its variants by key ({@code start-instance}).
      * @param updateVariables {@code PATCH}, {@code PUT} and {@code DELETE} of
-     *            {@code /process-instances/{id}/variables/**} ({@code update-variables}).
-     * @param completeUserTask {@code POST /user-tasks/{id}/complete} ({@code complete-user-task}).
+     *            {@code /process-instances/{id}/variables/**}; Camunda {@code POST}, {@code PUT} and {@code DELETE} of
+     *            {@code /process-instance/{id}/variables/**} ({@code update-variables}).
+     * @param completeUserTask {@code POST /user-tasks/{id}/complete}; Camunda {@code POST /task/{id}/complete}
+     *            ({@code complete-user-task}).
      */
     public record Authority(
             String readDefinitions,

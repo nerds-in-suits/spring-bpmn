@@ -23,9 +23,10 @@ import jakarta.servlet.http.HttpServletResponse;
  * {@link BpmnRestSecurityConfiguration} adds the filter to {@code bpmnRestSecurityFilterChain} after the
  * authentication filters (also those of {@link BpmnRestHttpSecurityCustomizer}s) and before the authorization, so
  * log lines of rejected requests carry the user as well. Requests without authentication or with an anonymous one get
- * no key. An application that replaces the chain adds the filter itself if it wants the key.
+ * no key. An application that replaces the chain adds the filter itself if it wants the key. The chain of the Camunda 7
+ * REST API of {@code spring-bpmn-camunda7} uses it the same way.
  */
-class BpmnRestMdcUserFilter extends OncePerRequestFilter {
+public final class BpmnRestMdcUserFilter extends OncePerRequestFilter {
 
     /** {@link MDC} key of the name of the authenticated user of the request. */
     static final String MDC_USER = "user";
