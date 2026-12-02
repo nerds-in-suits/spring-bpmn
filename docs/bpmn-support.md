@@ -83,6 +83,9 @@ Do not invent Camunda-like APIs to fill a gap.
   Steps have no state: pending means `endDate` is null, and steps are never deleted.
 - Expressions: Spring SpEL (`ConditionEvaluator`), language `https://nemeses.de/spring-bpmn/spel` or the BPMN default XPath URI, which is treated as SpEL.
   Variables are readable by name, as `#name` and via `['name']`; the evaluation context is read-only.
+- Preprocessing: `BpmnPreProcessor` beans change every BPMN document as DOM before it is validated and parsed, in their `@Order`, e.g. with an XSLT stylesheet (`XsltBpmnPreProcessor`).
+  This applies on startup registration, on deployment through the REST APIs and whenever the engine parses a stored process definition.
+  The stored XML of a process definition is the document as deployed, not the preprocessed one.
 - Process variables: service tasks change them through `BpmnNodeContext.setVariable`/`removeVariable`, script tasks by assignment (`BpmnNodeContext`).
   The changes are stored after the node, in its transaction, so the conditions on its outgoing flows see them and parallel paths of one instance change variables one after the other.
   From outside, `ProcessEngineService.updateVariables` merges or replaces the variables of a running instance in its own transaction without the instance lock, so it may interleave with executing steps.

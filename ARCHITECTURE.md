@@ -48,11 +48,13 @@ Package-private helpers are listed when they hold engine behaviour.
 
 ### `de.nemeses.spring.bpmn` (module `spring-bpmn`)
 
-- `BpmnParser`: unmarshals and schema-validates BPMN documents into the generated JAXB model (`BpmnParseException`).
+- `BpmnParser`: unmarshals and schema-validates BPMN documents into the generated JAXB model (`BpmnParseException`), after passing them through all `BpmnPreProcessor` beans.
+- `BpmnPreProcessor`: beans that change every BPMN document before it is parsed, in their `@Order`; the stored XML stays unchanged.
 - `ConfiguredLocationsProcessDefinitionSource`: the default `ProcessDefinitionSource`, reading `spring.bpmn.process-definition-locations`.
 - `ProcessDefinitionAutoConfiguration`: component-scans the package and `exec` with its invoker sub-packages, but not the sub-packages of other modules (`repository.jpa`, `rest`); needs a `ProcessDefinitionService`, `ProcessInstanceRepository`, `ProcessStepRepository` and `TaskService` bean.
 - `ProcessDefinitionRegistrar`: registers every `process` of every `ProcessDefinitionSource` document on startup, skipping unchanged ones.
 - `ProcessDefinitionSource`: contributes BPMN documents to register.
+- `XsltBpmnPreProcessor`: abstract `BpmnPreProcessor` that transforms the document with the XSLT stylesheet of its subclass.
 
 ### `de.nemeses.spring.bpmn.camunda7` (module `spring-bpmn-camunda7`)
 
