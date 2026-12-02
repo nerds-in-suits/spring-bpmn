@@ -22,9 +22,27 @@ class RecordingTaskPersistence implements TaskPersistence {
 
     @Override
     public void persist(final String beanName, final String payload, final Date earliestExecution) {
-        final RecordedTask task = new RecordedTask(beanName, payload, earliestExecution);
+        final RecordedTask task = new RecordedTask(beanName, payload, earliestExecution, null);
         this.persisted.add(task);
         this.due.add(task);
+    }
+
+    @Override
+    public void persistWaiting(final String beanName, final String payload, final String event) {
+        this.persisted.add(new RecordedTask(beanName, payload, null, event));
+    }
+
+    @Override
+    public synchronized int deliver(final String event) {
+        int delivered = 0;
+        for (final RecordedTask task : this.persisted) {
+            if (event.equals(task.waitingFor()) && task.earliestExecution() == null) {
+                task.makeDue();
+                this.due.add(task);
+                delivered++;
+            }
+        }
+        return delivered;
     }
 
     @Override
@@ -94,14 +112,21 @@ class RecordingTaskPersistence implements TaskPersistence {
     final class RecordedTask implements TaskInfo {
         private final String name;
         private final String data;
-        private final Date notBefore;
+        private final String event;
+        private volatile Date notBefore;
         private volatile boolean completed;
         private volatile Exception error;
 
-        RecordedTask(final String name, final String data, final Date notBefore) {
+        RecordedTask(final String name, final String data, final Date notBefore, final String event) {
             this.name = name;
             this.data = data;
             this.notBefore = notBefore;
+            this.event = event;
+        }
+
+        /** Sets the earliest execution of a waiting task to now. */
+        void makeDue() {
+            this.notBefore = new Date();
         }
 
         @Override
@@ -117,6 +142,11 @@ class RecordingTaskPersistence implements TaskPersistence {
         @Override
         public Date earliestExecution() {
             return this.notBefore;
+        }
+
+        @Override
+        public String waitingFor() {
+            return this.event;
         }
 
         @Override

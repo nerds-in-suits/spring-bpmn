@@ -14,6 +14,8 @@ import jakarta.persistence.Table;
  * A stored task, a row of table {@code spring_tasks}.
  * Its state follows from its columns: {@code execution} null means the task is not executed, {@code running_on} holds
  * the id of the {@link TaskInstanceEntity} that claimed it and is null while it is not claimed.
+ * {@code waiting_for} holds the name of the event a task waits for, null for tasks that do not wait; a waiting task is
+ * stored with {@code execution} null, which delivering the event sets to the current date.
  * Completed and failed tasks are deleted.
  */
 @Entity
@@ -36,14 +38,18 @@ public class TaskEntity {
     @Column(name = "running_on")
     private Long runningOn;
 
+    @Column(name = "waiting_for")
+    private String waitingFor;
+
     TaskEntity() {
         // JPA
     }
 
-    TaskEntity(final String beanName, final String payload, final Date execution) {
+    TaskEntity(final String beanName, final String payload, final Date execution, final String waitingFor) {
         this.beanName = beanName;
         this.payload = payload;
         this.execution = execution;
+        this.waitingFor = waitingFor;
     }
 
     Long getId() {
@@ -60,6 +66,10 @@ public class TaskEntity {
 
     Date getExecution() {
         return this.execution;
+    }
+
+    String getWaitingFor() {
+        return this.waitingFor;
     }
 
     void setRunningOn(final Long instanceId) {

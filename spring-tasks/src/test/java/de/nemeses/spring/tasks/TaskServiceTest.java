@@ -101,6 +101,32 @@ public class TaskServiceTest {
     }
 
     @Test
+    public void testWaitingTaskExecutedOnceAfterEvent() throws InterruptedException {
+        this.taskService.waitFor("testTaskImplementation", TestPayload.generate(), "event");
+        this.taskService.waitFor("testTaskImplementation", TestPayload.generate(), "other");
+        this.taskService.trigger("testTaskImplementation", TestPayload.generate());
+        Assertions.assertNull(this.persistence.awaitFinished().waitingFor(), "only the triggered task executed");
+        Assertions.assertEquals(0, this.persistence.finishedCount(), "waiting tasks not executed before the event");
+
+        Assertions.assertEquals(1, this.taskService.deliver("event"), "one task made due");
+        final RecordingTaskPersistence.RecordedTask task = this.persistence.awaitFinished();
+        Assertions.assertNotNull(task, "waiting task executed");
+        Assertions.assertEquals("event", task.waitingFor(), "task waited for the event");
+        Assertions.assertTrue(task.completed(), "task completed");
+
+        Assertions.assertEquals(0, this.taskService.deliver("event"), "delivering twice makes nothing due");
+        this.taskService.trigger("testTaskImplementation", TestPayload.generate());
+        Assertions.assertNull(this.persistence.awaitFinished().waitingFor(), "only the triggered task executed");
+        Assertions.assertEquals(0, this.persistence.finishedCount(), "no task executed twice, other one waits");
+        Assertions.assertNull(this.persistence.persisted().get(1).earliestExecution(), "other event still waits");
+    }
+
+    @Test
+    public void testDeliverWithoutWaitingTask() {
+        Assertions.assertEquals(0, this.taskService.deliver("nobody"), "no task made due");
+    }
+
+    @Test
     public void testFailOnUnknownTask() throws InterruptedException {
         this.persistence.persist("unknownTask", null, new Date());
         final RecordingTaskPersistence.RecordedTask task = this.persistence.awaitFinished();
