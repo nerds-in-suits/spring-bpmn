@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The interfaces and models generated from the Camunda 7 REST API specification are not analyzed. -->
+<FindBugsFilter>
+    <Match>
+        <Or>
+            <Package name="de.nemeses.spring.bpmn.camunda7.api"/>
+            <Package name="de.nemeses.spring.bpmn.camunda7.model"/>
+        </Or>
+    </Match>
+</FindBugsFilter>
