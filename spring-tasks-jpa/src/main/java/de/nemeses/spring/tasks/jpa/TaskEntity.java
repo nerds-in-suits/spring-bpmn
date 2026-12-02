@@ -4,8 +4,6 @@ import java.util.Date;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -13,7 +11,10 @@ import jakarta.persistence.Lob;
 import jakarta.persistence.Table;
 
 /**
- *
+ * A stored task, a row of table {@code spring_tasks}.
+ * Its state follows from its columns: {@code execution} null means the task is not executed, {@code running_on} holds
+ * the id of the {@link TaskInstanceEntity} that claimed it and is null while it is not claimed.
+ * Completed and failed tasks are deleted.
  */
 @Entity
 @Table(name = "spring_tasks")
@@ -32,20 +33,8 @@ public class TaskEntity {
     @Column(name = "execution")
     private Date execution;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "status")
-    private Status status = Status.PENDING;
-
-    @Lob
-    @Column(name = "error")
-    private String error;
-
-    /**
-     * Lifecycle of a persisted task.
-     */
-    enum Status {
-        PENDING, RUNNING, COMPLETED, FAILED
-    }
+    @Column(name = "running_on")
+    private Long runningOn;
 
     TaskEntity() {
         // JPA
@@ -73,11 +62,7 @@ public class TaskEntity {
         return this.execution;
     }
 
-    void setStatus(final Status newStatus) {
-        this.status = newStatus;
-    }
-
-    void setError(final String newError) {
-        this.error = newError;
+    void setRunningOn(final Long instanceId) {
+        this.runningOn = instanceId;
     }
 }

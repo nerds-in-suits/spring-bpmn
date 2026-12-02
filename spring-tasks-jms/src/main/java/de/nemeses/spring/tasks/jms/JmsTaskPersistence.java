@@ -18,8 +18,10 @@ import jakarta.jms.TextMessage;
 /**
  * {@link TaskPersistence} backed by a JMS queue.
  * Tasks are sent as text messages, the earliest execution time is mapped to the JMS 2.0 delivery delay
- * (<code>JMSDeliveryTime</code>). Received tasks are acknowledged on {@link TaskInfo#complete()} and
- * redelivered after {@link TaskInfo#fail(Exception)}.
+ * (<code>JMSDeliveryTime</code>).
+ * A queue cannot hold a message back without delivery time, so tasks without earliest execution are rejected.
+ * Received tasks are acknowledged, and so removed, on {@link TaskInfo#complete()} and on
+ * {@link TaskInfo#fail(Exception)}; failed tasks are not redelivered.
  */
 public class JmsTaskPersistence implements TaskPersistence {
 
@@ -37,18 +39,23 @@ public class JmsTaskPersistence implements TaskPersistence {
         this.queueName = queueName;
     }
 
+    /**
+     * {@inheritDoc}
+     * @throws UnsupportedOperationException if the earliest execution is <code>null</code>.
+     */
     @Override
     public void persist(final String beanName, final String payload, final Date earliestExecution) {
+        if (earliestExecution == null) {
+            throw new UnsupportedOperationException("JMS cannot hold back task " + beanName + " without execution time");
+        }
         try (Session session = this.openConnection().createSession(Session.AUTO_ACKNOWLEDGE);
                 MessageProducer producer = session.createProducer(session.createQueue(this.queueName))) {
             final TextMessage message = session.createTextMessage(payload);
             message.setStringProperty(PROPERTY_BEAN_NAME, beanName);
-            if (earliestExecution != null) {
-                message.setLongProperty(PROPERTY_EARLIEST_EXECUTION, earliestExecution.getTime());
-                final long delay = earliestExecution.getTime() - System.currentTimeMillis();
-                if (delay > 0) {
-                    producer.setDeliveryDelay(delay);
-                }
+            message.setLongProperty(PROPERTY_EARLIEST_EXECUTION, earliestExecution.getTime());
+            final long delay = earliestExecution.getTime() - System.currentTimeMillis();
+            if (delay > 0) {
+                producer.setDeliveryDelay(delay);
             }
             producer.send(message);
         } catch (final JMSException e) {
@@ -181,11 +188,10 @@ public class JmsTaskPersistence implements TaskPersistence {
         @Override
         public void fail(final Exception error) {
             try {
-                LoggerFactory.getLogger(JmsTaskPersistence.class).warn("Task {} failed, it will be redelivered", this.name, error);
-                this.session.recover();
+                this.message.acknowledge();
                 this.session.close();
             } catch (final JMSException e) {
-                throw new JmsTaskException("Failed to roll back task " + this.name, e);
+                throw new JmsTaskException("Failed to acknowledge failed task " + this.name, e);
             }
         }
     }

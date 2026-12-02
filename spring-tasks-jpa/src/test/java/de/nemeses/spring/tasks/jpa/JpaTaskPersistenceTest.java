@@ -40,52 +40,70 @@ class JpaTaskPersistenceTest {
     }
 
     @Test
+    void testInstanceRegistered() {
+        final Long instanceId = ((JpaTaskPersistence) this.persistence).instanceId();
+        Assertions.assertNotNull(instanceId);
+        Assertions.assertEquals(1, this.jdbc.queryForObject(
+                "select count(*) from spring_tasks_instance where id = ?", Integer.class, instanceId));
+    }
+
+    @Test
     void testPersistAndClaim() {
         final Date due = new Date(System.currentTimeMillis() - 1000L);
         this.persistence.persist("claimed", "{\"a\":1}", due);
-        Assertions.assertEquals("PENDING", this.status("claimed"));
+        Assertions.assertNull(this.runningOn("claimed"));
 
         final TaskInfo task = this.next();
 
         Assertions.assertEquals("claimed", task.beanName());
         Assertions.assertEquals("{\"a\":1}", task.payload());
         Assertions.assertEquals(due.getTime(), task.earliestExecution().getTime());
-        Assertions.assertEquals("RUNNING", this.status("claimed"));
+        Assertions.assertEquals(((JpaTaskPersistence) this.persistence).instanceId(), this.runningOn("claimed"));
         task.complete();
     }
 
     @Test
-    void testComplete() {
-        this.persistence.persist("completed", null, null);
+    void testCompleteDeletes() {
+        this.persistence.persist("completed", null, new Date());
 
         final TaskInfo task = this.next();
         Assertions.assertNull(task.payload());
-        Assertions.assertNull(task.earliestExecution());
         task.complete();
 
-        Assertions.assertEquals("COMPLETED", this.status("completed"));
-        Assertions.assertNull(this.error("completed"));
+        Assertions.assertEquals(0, this.count("completed"));
     }
 
     @Test
-    void testFail() {
-        this.persistence.persist("failed", null, null);
+    void testFailDeletes() {
+        this.persistence.persist("failed", null, new Date());
 
         this.next().fail(new IllegalStateException("broken"));
 
-        Assertions.assertEquals("FAILED", this.status("failed"));
-        Assertions.assertTrue(this.error("failed").contains("IllegalStateException: broken"));
+        Assertions.assertEquals(0, this.count("failed"));
+    }
+
+    @Test
+    void testTaskWithoutExecutionIsNotClaimed() {
+        this.persistence.persist("never", null, null);
+        this.persistence.persist("now", null, new Date());
+
+        final TaskInfo task = this.next();
+
+        Assertions.assertEquals("now", task.beanName());
+        task.complete();
+        Assertions.assertEquals(1, this.count("never"));
+        Assertions.assertNull(this.runningOn("never"));
     }
 
     @Test
     void testFutureTaskIsNotClaimed() {
         this.persistence.persist("future", null, new Date(System.currentTimeMillis() + 3_600_000L));
-        this.persistence.persist("now", null, null);
+        this.persistence.persist("now", null, new Date());
 
         final TaskInfo task = this.next();
 
         Assertions.assertEquals("now", task.beanName());
-        Assertions.assertEquals("PENDING", this.status("future"));
+        Assertions.assertNull(this.runningOn("future"));
         task.complete();
     }
 
@@ -95,18 +113,18 @@ class JpaTaskPersistenceTest {
         this.persistence.persist("second", null, new Date(now - 1000L));
         this.persistence.persist("third", null, new Date(now - 1000L));
         this.persistence.persist("first", null, new Date(now - 2000L));
-        this.persistence.persist("nulls-first", null, null);
+        this.persistence.persist("zeroth", null, new Date(now - 3000L));
 
         final TaskInfo first = this.next();
-        Assertions.assertEquals("nulls-first", first.beanName());
-        Assertions.assertEquals(List.of("RUNNING", "RUNNING", "PENDING", "PENDING"),
-                List.of(this.status("nulls-first"), this.status("first"), this.status("second"),
-                        this.status("third")));
+        Assertions.assertEquals("zeroth", first.beanName());
+        Assertions.assertEquals(List.of(true, true, false, false),
+                List.of(this.claimed("zeroth"), this.claimed("first"), this.claimed("second"),
+                        this.claimed("third")));
 
         Assertions.assertEquals("first", this.next().beanName());
-        Assertions.assertEquals("PENDING", this.status("second"));
+        Assertions.assertFalse(this.claimed("second"));
         Assertions.assertEquals("second", this.next().beanName());
-        Assertions.assertEquals("RUNNING", this.status("third"));
+        Assertions.assertTrue(this.claimed("third"));
         Assertions.assertEquals("third", this.next().beanName());
     }
 
@@ -114,13 +132,17 @@ class JpaTaskPersistenceTest {
         return Assertions.assertTimeoutPreemptively(JpaTaskPersistenceTest.TIMEOUT, this.persistence::next);
     }
 
-    private String status(final String beanName) {
-        return this.jdbc.queryForObject("select status from spring_tasks where beanname = ?", String.class,
+    private boolean claimed(final String beanName) {
+        return this.runningOn(beanName) != null;
+    }
+
+    private Long runningOn(final String beanName) {
+        return this.jdbc.queryForObject("select running_on from spring_tasks where beanname = ?", Long.class,
                 beanName);
     }
 
-    private String error(final String beanName) {
-        return this.jdbc.queryForObject("select error from spring_tasks where beanname = ?", String.class,
+    private int count(final String beanName) {
+        return this.jdbc.queryForObject("select count(*) from spring_tasks where beanname = ?", Integer.class,
                 beanName);
     }
 }
