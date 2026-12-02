@@ -24,6 +24,9 @@ import jakarta.persistence.LockModeType;
  * every second.
  * A task is due if its {@code execution} is not in the future and it is not claimed ({@code running_on} null); a task
  * with {@code execution} null is never claimed.
+ * A task waiting for an event is stored with {@code execution} null and the event name in {@code waitingfor};
+ * {@link #deliver(String)} sets {@code execution} to the current date on all unclaimed tasks waiting for that event
+ * whose {@code execution} is still null in one update statement, joining the caller's transaction or starting one.
  * {@link TaskInfo#complete()} and {@link TaskInfo#fail(Exception)} delete the task; failed tasks are not retried.
  */
 public class JpaTaskPersistence implements TaskPersistence {
@@ -69,7 +72,26 @@ public class JpaTaskPersistence implements TaskPersistence {
     @Transactional
     public void persist(final String beanName, final String payload, final Date earliestExecution) {
         LoggerFactory.getLogger(this.getClass()).debug("Persisting task {}", beanName);
-        this.entityManager.persist(new TaskEntity(beanName, payload, earliestExecution));
+        this.entityManager.persist(new TaskEntity(beanName, payload, earliestExecution, null));
+    }
+
+    @Override
+    @Transactional
+    public void persistWaiting(final String beanName, final String payload, final String event) {
+        LoggerFactory.getLogger(this.getClass()).debug("Persisting task {} waiting for event {}", beanName, event);
+        this.entityManager.persist(new TaskEntity(beanName, payload, null, event));
+    }
+
+    @Override
+    public int deliver(final String event) {
+        final Integer delivered = this.transactions.execute(_ -> this.entityManager
+                .createQuery("update TaskEntity t set t.execution = :now where t.waitingFor = :event"
+                        + " and t.execution is null and t.runningOn is null")
+                .setParameter("now", new Date())
+                .setParameter("event", event)
+                .executeUpdate());
+        LoggerFactory.getLogger(this.getClass()).debug("Event {} made {} tasks due", event, delivered);
+        return delivered == null ? 0 : delivered;
     }
 
     @Override
@@ -115,7 +137,7 @@ public class JpaTaskPersistence implements TaskPersistence {
         for (final TaskEntity entity : due) {
             entity.setRunningOn(this.instance);
             claimed.add(new JpaTaskInfo(entity.getId(), entity.getBeanName(), entity.getPayload(),
-                    entity.getExecution()));
+                    entity.getExecution(), entity.getWaitingFor()));
         }
         return claimed;
     }
@@ -137,12 +159,19 @@ public class JpaTaskPersistence implements TaskPersistence {
         private final String task;
         private final String data;
         private final Date due;
+        private final String event;
 
-        JpaTaskInfo(final Long id, final String task, final String data, final Date due) {
+        JpaTaskInfo(final Long id, final String task, final String data, final Date due, final String event) {
             this.id = id;
             this.task = task;
             this.data = data;
             this.due = due;
+            this.event = event;
+        }
+
+        @Override
+        public String waitingFor() {
+            return this.event;
         }
 
         @Override

@@ -20,6 +20,8 @@ import jakarta.jms.TextMessage;
  * Tasks are sent as text messages, the earliest execution time is mapped to the JMS 2.0 delivery delay
  * (<code>JMSDeliveryTime</code>).
  * A queue cannot hold a message back without delivery time, so tasks without earliest execution are rejected.
+ * For the same reason, and because a sent message cannot be updated, tasks waiting for an event and delivering events
+ * are rejected with {@link UnsupportedOperationException}; received tasks never waited for an event.
  * Received tasks are acknowledged, and so removed, on {@link TaskInfo#complete()} and on
  * {@link TaskInfo#fail(Exception)}; failed tasks are not redelivered.
  */
@@ -61,6 +63,24 @@ public class JmsTaskPersistence implements TaskPersistence {
         } catch (final JMSException e) {
             throw new JmsTaskException("Failed to send task " + beanName + " to JMS queue " + this.queueName, e);
         }
+    }
+
+    /**
+     * Not supported: a JMS queue cannot hold a message back until an event is delivered.
+     * @throws UnsupportedOperationException always.
+     */
+    @Override
+    public void persistWaiting(final String beanName, final String payload, final String event) {
+        throw new UnsupportedOperationException("JMS cannot hold back task " + beanName + " until event " + event);
+    }
+
+    /**
+     * Not supported: JMS holds no tasks waiting for an event.
+     * @throws UnsupportedOperationException always.
+     */
+    @Override
+    public int deliver(final String event) {
+        throw new UnsupportedOperationException("JMS cannot deliver event " + event + " to waiting tasks");
     }
 
     @Override
@@ -173,6 +193,14 @@ public class JmsTaskPersistence implements TaskPersistence {
         @Override
         public Date earliestExecution() {
             return this.notBefore;
+        }
+
+        /**
+         * @return always <code>null</code>, tasks waiting for an event are rejected.
+         */
+        @Override
+        public String waitingFor() {
+            return null;
         }
 
         @Override

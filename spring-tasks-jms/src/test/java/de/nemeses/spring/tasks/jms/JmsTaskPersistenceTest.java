@@ -70,6 +70,13 @@ class JmsTaskPersistenceTest {
     }
 
     @Test
+    void testWaitingRejected() {
+        Assertions.assertThrows(UnsupportedOperationException.class,
+            () -> this.persistence.persistWaiting("bean", "p", "event"));
+        Assertions.assertThrows(UnsupportedOperationException.class, () -> this.persistence.deliver("event"));
+    }
+
+    @Test
     void testEarliestExecutionDelaysDelivery() throws Exception {
         final Date earliest = new Date(System.currentTimeMillis() + 1500);
         this.persistence.persist("bean", "p", earliest);

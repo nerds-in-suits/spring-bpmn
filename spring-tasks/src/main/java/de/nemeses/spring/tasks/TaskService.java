@@ -20,6 +20,8 @@ import org.springframework.context.SmartLifecycle;
  * {@link TaskImplementation} bean of the task's bean name and reports the outcome via
  * {@link TaskPersistence.TaskInfo#complete()} or, after {@link TaskImplementation#failed(Object, Exception)} handled
  * the failure, {@link TaskPersistence.TaskInfo#fail(Exception)}; either removes the task, failed tasks are not retried.
+ * A task may also wait for an event ({@link #waitFor(String, Object, String)}); it is executed like any other task
+ * once that event is delivered ({@link #deliver(String)}), events carry only their name.
  * The workers are interrupted and awaited when the application context stops.
  * All settings are bound from {@link TaskProperties}.
  * <p>
@@ -71,6 +73,36 @@ public class TaskService implements SmartLifecycle {
         }
         final String serializedPayload = this.taskImplementation(beanName).serializePayloadObj(payload);
         this.persistence.persist(beanName, serializedPayload, earliestExecution);
+    }
+
+    /**
+     * Stores a task that waits for an event; it is executed once the event is delivered via {@link #deliver(String)}.
+     *
+     * @param beanName the bean name of the {@link TaskImplementation}
+     * @param payload the payload, serialized by that implementation
+     * @param event the name of the event the task waits for
+     * @throws IllegalArgumentException if the event name is blank, or if there is no bean of that name or it is no
+     *         {@link TaskImplementation}
+     * @throws UnsupportedOperationException if the {@link TaskPersistence} cannot hold a task back until an event
+     */
+    public void waitFor(final String beanName, final Object payload, final String event) {
+        TaskService.requireEvent(event);
+        final String serializedPayload = this.taskImplementation(beanName).serializePayloadObj(payload);
+        this.persistence.persistWaiting(beanName, serializedPayload, event);
+    }
+
+    /**
+     * Delivers an event: every task waiting for it and not yet due becomes due now.
+     * Delivering an event twice does not execute a task twice; tasks waiting for other events stay waiting.
+     *
+     * @param event the name of the event
+     * @return the number of tasks made due, <code>0</code> if no task waits for the event
+     * @throws IllegalArgumentException if the event name is blank
+     * @throws UnsupportedOperationException if the {@link TaskPersistence} cannot hold a task back until an event
+     */
+    public int deliver(final String event) {
+        TaskService.requireEvent(event);
+        return this.persistence.deliver(event);
     }
 
     /**
@@ -208,6 +240,15 @@ public class TaskService implements SmartLifecycle {
             Thread.sleep(this.properties.errorBackoff());
         } catch (final InterruptedException e) {
             Thread.currentThread().interrupt();
+        }
+    }
+
+    /**
+     * @throws IllegalArgumentException if the event name is blank
+     */
+    private static void requireEvent(final String event) {
+        if (event == null || event.isBlank()) {
+            throw new IllegalArgumentException("No event name given.");
         }
     }
 

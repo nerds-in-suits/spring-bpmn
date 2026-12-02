@@ -5,6 +5,9 @@ import java.util.Date;
 /**
  * Stores tasks and hands due ones to the workers of the {@link TaskService}.
  * A task is due once its earliest execution has come; a task without earliest execution is stored but not executed.
+ * A task may instead wait for an event ({@link #persistWaiting}): it is stored without earliest execution and becomes
+ * due with the current date as earliest execution when that event is delivered ({@link #deliver}).
+ * Events carry only their name, no data.
  * A task handed out by {@link #next()} is removed when the worker reports it as completed or failed; failed tasks are
  * not retried, their {@link TaskImplementation} handles the failure ({@link TaskImplementation#failed}).
  */
@@ -21,6 +24,26 @@ public interface TaskPersistence {
     void persist(String beanName, String payload, Date earliestExecution);
 
     /**
+     * Persists the given task waiting for an event; it is not executed before that event is delivered.
+     * @param beanName the TaskImplementation bean name to execute.
+     * @param payload optional additional payload (preferably as Json string).
+     * @param event the name of the event the task waits for.
+     * @throws UnsupportedOperationException if the backend cannot hold a task back until an event is delivered.
+     */
+    void persistWaiting(String beanName, String payload, String event);
+
+    /**
+     * Delivers an event: every stored task waiting for it that has no earliest execution yet gets the current date as
+     * earliest execution and so becomes due.
+     * Tasks that are already due or handed out are left untouched, so delivering an event twice does not execute a
+     * task twice; tasks waiting for other events stay waiting.
+     * @param event the name of the delivered event.
+     * @return the number of tasks made due, <code>0</code> if no task waits for the event.
+     * @throws UnsupportedOperationException if the backend cannot hold a task back until an event is delivered.
+     */
+    int deliver(String event);
+
+    /**
      * Queries this {@link TaskPersistence} for the next Task due for execution.
      * This call blocks until a Task is due for execution.
      * @return the next task.
@@ -32,6 +55,11 @@ public interface TaskPersistence {
         String beanName();
         String payload();
         Date earliestExecution();
+
+        /**
+         * @return the name of the event the task waited for, <code>null</code> if it did not wait for an event.
+         */
+        String waitingFor();
 
         /**
          * Callback to mark the Task as completed; removes it.

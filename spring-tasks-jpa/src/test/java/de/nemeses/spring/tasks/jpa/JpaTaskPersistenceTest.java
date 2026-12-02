@@ -108,6 +108,53 @@ class JpaTaskPersistenceTest {
     }
 
     @Test
+    void testWaitingTaskClaimedAfterEvent() {
+        this.persistence.persistWaiting("waiting", "{\"w\":1}", "event");
+        this.persistence.persistWaiting("other", null, "otherEvent");
+        this.persistence.persist("now", null, new Date());
+
+        final TaskInfo first = this.next();
+        Assertions.assertEquals("now", first.beanName());
+        Assertions.assertNull(first.waitingFor());
+        first.complete();
+        Assertions.assertNull(this.execution("waiting"));
+        Assertions.assertFalse(this.claimed("waiting"));
+
+        Assertions.assertEquals(1, this.persistence.deliver("event"));
+        Assertions.assertNotNull(this.execution("waiting"));
+
+        final TaskInfo task = this.next();
+        Assertions.assertEquals("waiting", task.beanName());
+        Assertions.assertEquals("{\"w\":1}", task.payload());
+        Assertions.assertEquals("event", task.waitingFor());
+        Assertions.assertNotNull(task.earliestExecution());
+        Assertions.assertEquals(0, this.persistence.deliver("event"), "claimed task not made due again");
+        task.complete();
+
+        Assertions.assertEquals(0, this.count("waiting"));
+        Assertions.assertNull(this.execution("other"));
+        Assertions.assertFalse(this.claimed("other"));
+    }
+
+    @Test
+    void testDeliverTwiceMakesDueOnce() {
+        this.persistence.persistWaiting("waiting", null, "event");
+
+        Assertions.assertEquals(1, this.persistence.deliver("event"));
+        final Date execution = this.execution("waiting");
+        Assertions.assertEquals(0, this.persistence.deliver("event"), "due task not made due again");
+        Assertions.assertEquals(execution, this.execution("waiting"));
+    }
+
+    @Test
+    void testDeliverWithoutWaitingTask() {
+        this.persistence.persist("never", null, null);
+
+        Assertions.assertEquals(0, this.persistence.deliver("nobody"));
+        Assertions.assertNull(this.execution("never"));
+    }
+
+    @Test
     void testMaxResultsAndOrder() {
         final long now = System.currentTimeMillis();
         this.persistence.persist("second", null, new Date(now - 1000L));
@@ -138,6 +185,11 @@ class JpaTaskPersistenceTest {
 
     private Long runningOn(final String beanName) {
         return this.jdbc.queryForObject("select running_on from spring_tasks where beanname = ?", Long.class,
+                beanName);
+    }
+
+    private Date execution(final String beanName) {
+        return this.jdbc.queryForObject("select execution from spring_tasks where beanname = ?", Date.class,
                 beanName);
     }
 

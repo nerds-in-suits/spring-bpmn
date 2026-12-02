@@ -21,6 +21,19 @@ public class RecordingTaskPersistence implements TaskPersistence {
     }
 
     @Override
+    public void persistWaiting(final String beanName, final String payload, final String event) {
+        this.persisted.add(new Recorded(beanName, payload));
+    }
+
+    /**
+     * Recorded tasks are never executed, so delivering an event makes no task due.
+     */
+    @Override
+    public int deliver(final String event) {
+        return 0;
+    }
+
+    @Override
     public TaskInfo next() throws InterruptedException {
         // Recorded tasks are never delivered: block the TaskService worker until it is interrupted on shutdown.
         new CountDownLatch(1).await();
