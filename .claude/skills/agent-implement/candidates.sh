@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Lists the open agent-implement issues, one line per issue: "#N<TAB>verdict<TAB>title".
 # Verdicts, checked in this order:
+#   "skip: being refined"     it is listed in --refining: it gets a refining agent in the same run,
+#                             and is implemented in a later run from its refined description.
 #   "skip: blocked by #A,#B"  an open issue blocks it (GitHub "Blocked by").
 #   "merge PR #P"             its open PR conflicts with main.
 #   "follow-up PR #P"         its open PR has unresolved review threads, or the user commented on the issue after the PR's last commit.
@@ -13,8 +15,17 @@
 # and the PR data (URL, branch) of every "merge" and "follow-up" verdict.
 # Read-only: it only queries GitHub.
 # Needs bash, git and gh only (JSON is processed with gh's built-in --jq).
-# Run from the repository root: bash .claude/skills/agent-implement/candidates.sh
+# Run from the repository root: bash .claude/skills/agent-implement/candidates.sh [--refining N,M]
+# --refining takes the comma-separated issue numbers ("#" optional) with verdict "work" in the agent-refine script.
 set -euo pipefail
+
+refining=","
+if [ "${1:-}" = --refining ]; then
+  refining=",$(printf '%s' "${2:-}" | tr -d '# '),"
+elif [ $# -gt 0 ]; then
+  echo "usage: $0 [--refining N,M]" >&2
+  exit 2
+fi
 
 # Comma-separated "#N" of the open issues that block issue $1; empty if none.
 blockers() {
@@ -73,7 +84,12 @@ work=()
 prInfo=()
 while IFS=$'\t' read -r number lastClaude lastHuman title; do
   verdict=""
-  blocked=$(blockers "$number")
+  blocked=""
+  if [[ "$refining" == *",$number,"* ]]; then
+    verdict="skip: being refined"
+  else
+    blocked=$(blockers "$number")
+  fi
   if [ -n "$blocked" ]; then
     verdict="skip: blocked by $blocked"
   fi
