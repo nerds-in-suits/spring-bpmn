@@ -18,6 +18,7 @@ import org.springframework.boot.test.context.runner.ContextConsumer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionSystemException;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
 import org.springframework.transaction.support.DefaultTransactionStatus;
@@ -1101,6 +1102,24 @@ class BpmnNodeExecutorTest {
     }
 
     @Test
+    void failingCommitIsRecordedOnStep() {
+        final ProcessInstance instance = this.instance("<serviceTask id=\"ok\" spring:bean=\"recording\"/>");
+        this.engine().withUserConfiguration(TransactionConfiguration.class).run(context -> {
+            final TaskImplementation<?> task = context.getBean(BpmnNodeExecutor.BEAN_NAME, TaskImplementation.class);
+            context.getBean(RecordingTransactionManager.class).failCommit();
+            final ProcessStep step = this.steps.create(instance.id(), "ok", null, null);
+            final TaskException e = Assertions.assertThrows(TaskException.class,
+                    () -> task.executeSerialized(task.serializePayloadObj(step.id())));
+            Assertions.assertInstanceOf(TransactionSystemException.class, e.getCause().getCause());
+            final ProcessStep failed = this.stored(step);
+            Assertions.assertNotNull(failed.errorDate(), "failure recorded");
+            Assertions.assertEquals("commit failed", failed.errorMessage());
+            Assertions.assertTrue(failed.errorStackTrace().startsWith(TransactionSystemException.class.getName()),
+                    failed.errorStackTrace());
+        });
+    }
+
+    @Test
     void failureOfRuntimeExceptionIsRecordedOnStep() {
         final ProcessInstance instance = this.instance("<serviceTask id=\"st\" spring:bean=\"throwing\"/>");
         this.engine().withBean("throwing", BpmnNodeImplementation.class, () -> _ -> {
@@ -1215,9 +1234,17 @@ class BpmnNodeExecutorTest {
         private static final long serialVersionUID = 1L;
 
         private final List<String> outcomes = new ArrayList<>();
+        private boolean commitFails;
 
         List<String> outcomes() {
             return List.copyOf(this.outcomes);
+        }
+
+        /**
+         * Lets every following commit fail with a {@link TransactionSystemException}.
+         */
+        void failCommit() {
+            this.commitFails = true;
         }
 
         @Override
@@ -1232,6 +1259,9 @@ class BpmnNodeExecutorTest {
 
         @Override
         protected void doCommit(final DefaultTransactionStatus status) {
+            if (this.commitFails) {
+                throw new TransactionSystemException("commit failed");
+            }
             this.outcomes.add("commit");
         }
 
