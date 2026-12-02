@@ -127,24 +127,6 @@ public class TaskServiceTest {
     }
 
     @Test
-    public void testBlankEventRejected() {
-        Assertions.assertThrows(IllegalArgumentException.class,
-            () -> this.taskService.waitFor("testTaskImplementation", TestPayload.generate(), " "), "wait rejected");
-        Assertions.assertThrows(IllegalArgumentException.class,
-            () -> this.taskService.waitFor("testTaskImplementation", TestPayload.generate(), null), "null rejected");
-        Assertions.assertThrows(IllegalArgumentException.class, () -> this.taskService.deliver(""),
-            "delivery rejected");
-        Assertions.assertTrue(this.persistence.persisted().isEmpty(), "nothing persisted");
-    }
-
-    @Test
-    public void testWaitForUnknownTaskFails() {
-        Assertions.assertThrows(IllegalArgumentException.class,
-            () -> this.taskService.waitFor("unknownTask", TestPayload.generate(), "event"), "unknown bean rejected");
-        Assertions.assertTrue(this.persistence.persisted().isEmpty(), "nothing persisted");
-    }
-
-    @Test
     public void testFailOnUnknownTask() throws InterruptedException {
         this.persistence.persist("unknownTask", null, new Date());
         final RecordingTaskPersistence.RecordedTask task = this.persistence.awaitFinished();

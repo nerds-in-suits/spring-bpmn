@@ -24,7 +24,7 @@ import jakarta.persistence.LockModeType;
  * every second.
  * A task is due if its {@code execution} is not in the future and it is not claimed ({@code running_on} null); a task
  * with {@code execution} null is never claimed.
- * A task waiting for an event is stored with {@code execution} null and the event name in {@code waitingfor};
+ * A task waiting for an event is stored with {@code execution} null and the event name in {@code waiting_for};
  * {@link #deliver(String)} sets {@code execution} to the current date on all unclaimed tasks waiting for that event
  * whose {@code execution} is still null in one update statement, joining the caller's transaction or starting one.
  * {@link TaskInfo#complete()} and {@link TaskInfo#fail(Exception)} delete the task; failed tasks are not retried.

@@ -167,7 +167,7 @@ Package-private helpers are listed when they hold engine behaviour.
 - `JpaTaskPersistence`: stores tasks in table `spring_tasks`, claims due ones in batches under its instance id and deletes them when they complete or fail; delivering an event sets `execution` of the unclaimed tasks waiting for it in one update.
 - `JpaTaskPersistenceAutoConfiguration`: registers it if there is an `EntityManagerFactory` (runs after `HibernateJpaAutoConfiguration`) and adds the package of `TaskEntity` to the entity scan.
 - `JpaTaskProperties`: `spring.tasks.jpa.*`.
-- `TaskEntity`: table `spring_tasks`; `running_on` is the instance id of the claiming `JpaTaskPersistence`; `waitingfor` is the event a task waits for.
+- `TaskEntity`: table `spring_tasks`; `running_on` is the instance id of the claiming `JpaTaskPersistence`; `waiting_for` is the event a task waits for.
 - `TaskInstanceEntity`: table `spring_tasks_instance`, one row per started `JpaTaskPersistence`, whose id from sequence `spring_tasks_instance_seq` is its instance id.
 
 ## Flow of a task
