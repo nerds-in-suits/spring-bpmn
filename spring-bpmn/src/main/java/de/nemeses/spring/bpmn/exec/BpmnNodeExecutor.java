@@ -38,6 +38,8 @@ import de.nemeses.spring.tasks.TaskException;
  * {@link RuntimeException} rolls all of it back, is recorded on the step ({@link ProcessStep#errorMessage()}) and fails
  * the task as a {@link TaskException}; the failed task is removed and not retried. The supported node
  * types are listed at {@link #executeNode} and in {@code docs/bpmn-support.md}.
+ * A failing commit of that transaction is recorded on the step, too ({@link StepTransactions}).
+ * A payload that is no step id cannot be attributed to a step; its failure is only logged by the {@code TaskService}.
  * <p>
  * While a step is executed ({@link #executeNode}, {@link #completeUserTask}), the SLF4J {@link MDC} holds the id of its
  * process instance under {@value #MDC_PROCESS_INSTANCE_ID} and its own id under {@value #MDC_STEP_ID}; afterwards both

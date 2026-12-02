@@ -23,6 +23,8 @@ import de.nemeses.spring.bpmn.repository.ProcessStepRepository;
  * without a transaction manager the work runs without transaction. If the work fails, the transaction is rolled back
  * first and then the failure is recorded on the step ({@link ProcessStepRepository#fail}): its time, the message of
  * the exception and its stack trace with all causes. So the record survives the rollback of the step.
+ * A failure of the transaction itself, such as a commit that fails on flushing the changes of the step, is recorded
+ * the same way, since the removed task of the step keeps no trace of it.
  */
 @Component
 class StepTransactions {
@@ -41,8 +43,9 @@ class StepTransactions {
 
     /**
      * Runs the work of a step in one transaction. If it throws a {@link ProcessEngineException} or a
-     * {@link RuntimeException}, the transaction is rolled back and the exception is recorded on the step; a failure to
-     * record it is logged and does not replace the failure of the step.
+     * {@link RuntimeException}, the transaction is rolled back and the exception is recorded on the step; a
+     * {@link RuntimeException} of the transaction itself (begin or commit) is recorded, too.
+     * A failure to record it is logged and does not replace the failure of the step.
      *
      * @param stepId the id of the step the work executes
      * @param work the work
@@ -50,15 +53,7 @@ class StepTransactions {
      */
     @SuppressWarnings({"checkstyle:IllegalCatch", "PMD.AvoidCatchingGenericException"})
     void execute(final UUID stepId, final StepWork work) throws ProcessEngineException {
-        final Exception failure = this.transactions.execute(status -> {
-            try {
-                work.run();
-                return null;
-            } catch (final ProcessEngineException | RuntimeException e) {
-                status.setRollbackOnly();
-                return e;
-            }
-        });
+        final Exception failure = this.run(work);
         if (failure == null) {
             return;
         }
@@ -67,6 +62,28 @@ class StepTransactions {
             throw e;
         }
         throw new ProcessEngineException(failure.getMessage(), failure);
+    }
+
+    /**
+     * Runs the work in a transaction.
+     *
+     * @return the exception of the work or of the transaction, {@code null} if the transaction was committed
+     */
+    @SuppressWarnings({"checkstyle:IllegalCatch", "PMD.AvoidCatchingGenericException"})
+    private Exception run(final StepWork work) {
+        try {
+            return this.transactions.execute(status -> {
+                try {
+                    work.run();
+                    return null;
+                } catch (final ProcessEngineException | RuntimeException e) {
+                    status.setRollbackOnly();
+                    return e;
+                }
+            });
+        } catch (final RuntimeException e) {
+            return e;
+        }
     }
 
     /**
