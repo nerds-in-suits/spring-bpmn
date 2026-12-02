@@ -46,7 +46,7 @@ Prompt for each agent (fill in the issue number, title, body, comments, URL):
 >    Keep the title unless it is misleading; then fix it with `gh issue edit N --title "..."`.
 > 3. If anything is ambiguous or needs a decision, **do not guess**: list it under `## Open questions` and ask it in a comment, `gh issue comment N --body "🤖 Claude: <question>"`.
 > 4. Otherwise comment `gh issue comment N --body "🤖 Claude: refined the description, acceptance criteria and implementation plan."`.
-> 5. Never close the issue and never change its labels.
+> 5. Never close the issue and never add or remove labels on any issue, including issues you create; only the user labels issues.
 >
 > Report back in a few lines: what you changed in the issue, and the questions you asked, or why you stopped.
 
