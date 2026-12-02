@@ -140,6 +140,25 @@ class BpmnUiTest {
     }
 
     @Test
+    void testEntryPageCanResizeDiagramVertically() throws Exception {
+        this.mvc.perform(MockMvcRequestBuilders.get("/bpmn-ui/index.html"))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(MockMvcResultMatchers.content().string(
+                        Matchers.containsString("@pointerdown=\"startDiagramResize($event)\"")))
+                .andExpect(MockMvcResultMatchers.content().string(
+                        Matchers.containsString("@keydown.down.prevent=\"resizeDiagramBy(20)\"")));
+        this.mvc.perform(MockMvcRequestBuilders.get("/bpmn-ui/app.js"))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(MockMvcResultMatchers.content().string(Matchers.containsString(
+                        "new ResizeObserver(() => viewer.get('canvas').resized()).observe(this.$refs.diagram);")))
+                .andExpect(MockMvcResultMatchers.content().string(
+                        Matchers.containsString("localStorage.setItem(DIAGRAM_HEIGHT_KEY")));
+        this.mvc.perform(MockMvcRequestBuilders.get("/bpmn-ui/app.css"))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(MockMvcResultMatchers.content().string(Matchers.containsString("cursor: ns-resize;")));
+    }
+
+    @Test
     void testEntryPageCanZoomAndFitDiagram() throws Exception {
         this.mvc.perform(MockMvcRequestBuilders.get("/bpmn-ui/index.html"))
                 .andExpect(MockMvcResultMatchers.status().isOk())

@@ -166,6 +166,11 @@
       <!-- bpmn-js renders into the element diagram; Alpine only shows or hides the pane -->
       <div class="diagram-pane" x-show="diagram.shown">
         <div class="diagram" x-ref="diagram"></div>
+        <!-- dragging the bar or the arrow keys on it change the height of the diagram; see resizeDiagramBy in app.js -->
+        <div class="diagram-resize" role="separator" aria-orientation="horizontal" tabindex="0"
+          aria-label="Resize the diagram" title="Drag to change the height of the diagram"
+          @pointerdown="startDiagramResize($event)" @keydown.up.prevent="resizeDiagramBy(-20)"
+          @keydown.down.prevent="resizeDiagramBy(20)"></div>
         <div class="diagram-tools">
           <button type="button" class="icon" @click="zoomDiagram(1)" title="Zoom in (Ctrl + mouse wheel)"
             aria-label="Zoom in">+</button>

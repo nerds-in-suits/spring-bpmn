@@ -173,10 +173,25 @@ pre {
   margin-bottom: 8px;
 }
 
+/* the default height; the user changes it with the bar below (see resizeDiagramBy in app.js), the width is the page's */
 .diagram {
   height: 360px;
+  min-height: 200px;
   overflow: hidden;
   border: 1px solid #ddd;
+}
+
+.diagram-resize {
+  height: 8px;
+  border: 1px solid #ddd;
+  border-top: 0;
+  background: #f2f4f7;
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.diagram-resize:hover, .diagram-resize:focus-visible {
+  background: #cfd8e3;
 }
 
 .diagram-tools {
