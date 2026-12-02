@@ -9,20 +9,27 @@ Follow the GitHub workflow in `AGENTS.md` (own branch and PR per task, never com
 
 ## 1. Collect candidate issues
 
+Run the collection script from the repository root; it only reads from GitHub and needs nothing but bash, git and `gh`:
+
 ```text
-gh issue list --label agent-implement --state open --json number,title,body,author,comments,url --limit 100
+bash .claude/skills/agent-implement/candidates.sh
 ```
 
-Skip an issue (and say why in the final summary) when any of these hold:
+It prints one line per open `agent-implement` issue, `#N<TAB>verdict<TAB>title`.
+After that come a block (`===== PR #P of issue #N`, `URL:`, `Branch:`, `Mergeable:`) for every `merge` and `follow-up` verdict, and a block (`===== #N title`, `URL:`, `----- body`, `----- comment <date>`) with the prompt data of every issue whose verdict is `work` or `follow-up`.
+A PR belongs to an issue when its body closes the issue (`Closes #N`, `Fixes #N`, `Resolves #N`) or its branch is named `.../issue-N-...`.
+The verdicts encode these rules, checked in this order; say why an issue was skipped in the final summary:
 
-- The issue is **blocked by** another issue that is still open (GitHub "Blocked by" relationship): `gh api repos/{owner}/{repo}/issues/<number>/dependencies/blocked_by --jq '[.[] | select(.state == "open") | .number]'` returns a non-empty list. This also applies to follow-ups. Name the blocking issues in the summary.
+- `skip: blocked by #A,#B`: the issue is **blocked by** another issue that is still open (GitHub "Blocked by" relationship). This also applies to follow-ups and merges. Name the blocking issues in the summary.
+- `merge PR #P`: the issue's open PR is reported by GitHub as `CONFLICTING` (the script queries `UNKNOWN` once more). Such a PR gets a **merge agent** (section 2b) instead of a follow-up agent for the same issue; do not start both for one branch in the same run.
+- `follow-up PR #P`: an open PR exists, but it has unresolved review threads, or the user commented on the issue after the PR's last commit. Hand the issue to an agent as a **follow-up** (push to the existing branch, do not open a second PR).
+- `skip: open PR #P`: an open PR exists and waits for the user's review.
+- `close: merged PR #P`: housekeeping, see section 4.
+- `skip: branch <name>`: a branch `feature/issue-<number>-*` / `bugfix/issue-<number>-*` exists on `origin` without a PR.
+- `skip: waiting for user`: the last comment on the issue is from Claude (a question was asked) and the user has not replied since. Claude posts as the user's account, so Claude comments start with the prefix `🤖 Claude:`; treat comments starting with it as Claude's.
+- `work`: start an implementing agent (section 2).
 
-- An open PR already exists for it: `gh pr list --state open --search "<number> in:body"` or a branch `feature/issue-<number>-*` / `bugfix/issue-<number>-*` exists on `origin`. Exception: the PR has unresolved review comments or the issue has newer human comments than the PR; then hand the issue to an agent as a **follow-up** (push to the existing branch, do not open a second PR).
-- The last comment on the issue is from Claude (a question was asked) and the user has not replied since. Compare comment authors with `gh api user --jq .login`; Claude posts as the user's account, so mark Claude comments with the prefix `🤖 Claude:` and treat comments starting with it as Claude's.
-
-Also collect the open PRs of `agent-implement` issues that GitHub reports as conflicting: for each open PR found above, `gh pr view <n> --json mergeable,headRefName` returns `"mergeable": "CONFLICTING"` (`UNKNOWN` means GitHub has not computed it yet; query again once). Such a PR gets a **merge agent** (section 2b) instead of, or before, a follow-up agent for the same issue; do not start both for one branch in the same run.
-
-If no issues and no conflicting PRs remain, report that and stop.
+If no issue has the verdict `work`, `follow-up`, `merge` or `close`, report that and stop.
 
 ## 2. Start one agent per issue
 
@@ -30,7 +37,7 @@ Spawn one Agent per remaining issue, all in a single message so they run in para
 
 The agent's name (the Agent `description`) must start with the issue id: `#N <short title>`, e.g. `#124 REST security`; a follow-up agent is named `#N follow-up PR #P`.
 
-Prompt for each agent (fill in the issue number, title, body, comments, URL):
+Prompt for each agent (fill in the issue number, title, body, comments, URL from the script's block of the issue):
 
 > You are solving GitHub issue #N (<url>) in this repository. Read `CLAUDE.md` / `AGENTS.md` first and follow them, including the GitHub workflow.
 >
@@ -55,7 +62,7 @@ Prompt for each agent (fill in the issue number, title, body, comments, URL):
 In the same message as the issue agents, spawn one Agent per conflicting PR (`subagent_type: "general-purpose"`, `isolation: "worktree"`).
 Name it after the issue as well: `#N merge PR #P`.
 
-Prompt for each merge agent (fill in the PR number, URL, branch and issue number):
+Prompt for each merge agent (fill in the PR number, URL, branch and issue number from the script's PR block):
 
 > PR #P (<url>, branch `<branch>`, issue #N) conflicts with `main`. Read `CLAUDE.md` / `AGENTS.md` first and follow them.
 >
@@ -73,4 +80,4 @@ When the agents finish, give the user one line per issue and per merged PR: numb
 
 ## 4. Housekeeping on each run
 
-Issues close automatically via `Closes #N` when the user merges the PR. If an open `agent-implement` issue has a **merged** PR referencing it that did not close it, close it with `gh issue close N --comment "🤖 Claude: closed, fixed by <PR url>"`. Only do this for PRs that are actually merged (`gh pr view <n> --json mergedAt`).
+Issues close automatically via `Closes #N` when the user merges the PR. If an open `agent-implement` issue has a **merged** PR that did not close it (verdict `close: merged PR #P`), close it with `gh issue close N --comment "🤖 Claude: closed, fixed by <PR url>"`. Only do this for PRs that are actually merged (`gh pr view <n> --json mergedAt`).
