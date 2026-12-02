@@ -1,15 +1,24 @@
 package de.nemeses.spring.bpmn;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
+import java.util.List;
 
 import javax.xml.XMLConstants;
+import javax.xml.parsers.DocumentBuilder;
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.parsers.ParserConfigurationException;
 import javax.xml.validation.Schema;
 import javax.xml.validation.SchemaFactory;
 
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import org.w3c.dom.Document;
 import org.xml.sax.SAXException;
 import org.xml.sax.SAXParseException;
+import org.xml.sax.helpers.DefaultHandler;
 
 import de.nemeses.spring.bpmn.model.bpmn20.Definitions;
 import jakarta.xml.bind.JAXBContext;
@@ -22,6 +31,11 @@ import jakarta.xml.bind.Unmarshaller;
  * XML Schema ({@code xsd/bpmn/BPMN20.xsd} on the classpath, also inside an executable Spring Boot jar), which is
  * loaded once per parser. Extension attributes
  * and elements in other namespaces (such as {@code spring:bean}) are allowed by the schema.
+ * <p>
+ * The bean applies all {@link BpmnPreProcessor} beans in their order to every document. With preprocessors, a
+ * document is first read into a namespace-aware DOM (secure processing, no external DTDs or schemas), passed through
+ * the preprocessors and then validated and unmarshalled; schema violations of the preprocessed document are reported
+ * without line and column. Without preprocessors the document is unmarshalled directly.
  */
 @Component
 public class BpmnParser {
@@ -34,8 +48,30 @@ public class BpmnParser {
 
     private final JAXBContext context;
     private final Schema schema;
+    private final List<BpmnPreProcessor> preProcessors;
+    private final DocumentBuilderFactory documentBuilderFactory;
 
+    /**
+     * Creates a parser without preprocessors.
+     *
+     * @throws BpmnParseException if the JAXB context or the BPMN schema cannot be loaded
+     */
     public BpmnParser() throws BpmnParseException {
+        this(List.of());
+    }
+
+    @Autowired
+    BpmnParser(final ObjectProvider<BpmnPreProcessor> preProcessors) throws BpmnParseException {
+        this(preProcessors.orderedStream().toList());
+    }
+
+    /**
+     * @param preProcessors the preprocessors, applied in the given order to every document
+     * @throws BpmnParseException if the JAXB context or the BPMN schema cannot be loaded
+     */
+    public BpmnParser(final List<? extends BpmnPreProcessor> preProcessors) throws BpmnParseException {
+        this.preProcessors = List.copyOf(preProcessors);
+        this.documentBuilderFactory = BpmnParser.createDocumentBuilderFactory();
         try {
             this.context = JAXBContext.newInstance(CONTEXT_PATH, BpmnParser.class.getClassLoader());
             this.schema = BpmnParser.loadSchema();
@@ -62,17 +98,32 @@ public class BpmnParser {
         }
     }
 
+    private static DocumentBuilderFactory createDocumentBuilderFactory() throws BpmnParseException {
+        try {
+            final DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+            factory.setNamespaceAware(true);
+            factory.setExpandEntityReferences(false);
+            factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+            factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+            factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+            return factory;
+        } catch (final ParserConfigurationException e) {
+            throw new BpmnParseException("Cannot create XML document builder", e);
+        }
+    }
+
     /**
      * @param xml the BPMN document; not closed by this method
      * @return the root {@code definitions} element
-     * @throws BpmnParseException if the document is not well-formed XML, does not conform to the BPMN 2.0 schema or
-     *             its root is not a {@code definitions} element
+     * @throws BpmnParseException if the document is not well-formed XML, a preprocessor fails, the (preprocessed)
+     *             document does not conform to the BPMN 2.0 schema or its root is not a {@code definitions} element
      */
     public Definitions parse(final InputStream xml) throws BpmnParseException {
         try {
             final Unmarshaller unmarshaller = this.context.createUnmarshaller();
             unmarshaller.setSchema(this.schema);
-            final Object result = unmarshaller.unmarshal(xml);
+            final Object result = this.preProcessors.isEmpty() ? unmarshaller.unmarshal(xml)
+                    : unmarshaller.unmarshal(this.preProcess(xml));
             if (result instanceof JAXBElement<?> element && element.getValue() instanceof Definitions definitions) {
                 return definitions;
             }
@@ -82,11 +133,37 @@ public class BpmnParser {
         }
     }
 
+    private Document preProcess(final InputStream xml) throws BpmnParseException {
+        try {
+            final DocumentBuilder builder = this.documentBuilderFactory.newDocumentBuilder();
+            // reports fatal errors only by exception, not also on standard error like the default handler
+            builder.setErrorHandler(new DefaultHandler());
+            Document document = builder.parse(xml);
+            for (final BpmnPreProcessor preProcessor : this.preProcessors) {
+                document = preProcessor.process(document);
+            }
+            return document;
+        } catch (final SAXParseException e) {
+            throw new BpmnParseException(BpmnParser.message(e), e);
+        } catch (final SAXException | IOException e) {
+            throw new BpmnParseException("Cannot read BPMN document: " + e.getMessage(), e);
+        } catch (final ParserConfigurationException e) {
+            throw new BpmnParseException("Cannot create XML document builder", e);
+        }
+    }
+
+    private static String message(final SAXParseException e) {
+        if (e.getLineNumber() < 0) {
+            return "Invalid BPMN document: " + e.getMessage();
+        }
+        return "Invalid BPMN document at line " + e.getLineNumber() + ", column " + e.getColumnNumber() + ": "
+                + e.getMessage();
+    }
+
     private static String message(final JAXBException e) {
         final Throwable cause = e.getLinkedException() == null ? e.getCause() : e.getLinkedException();
         if (cause instanceof final SAXParseException parseException) {
-            return "Invalid BPMN document at line " + parseException.getLineNumber() + ", column "
-                    + parseException.getColumnNumber() + ": " + parseException.getMessage();
+            return BpmnParser.message(parseException);
         }
         final String detail = cause == null ? e.getMessage() : cause.getMessage();
         return detail == null ? "Cannot parse BPMN document" : "Cannot parse BPMN document: " + detail;
