@@ -1,71 +1,76 @@
 # BPMN support
 
 Which BPMN 2.0 elements and engine features `spring-bpmn` executes, and their limits.
-One bullet per element or feature, sorted alphabetically; one sentence per line.
-The details are in the Javadoc of the class named in each bullet.
+One table row per element, one details bullet per supported element and one bullet per engine feature, each sorted alphabetically; one sentence per line.
+The notation icons in `docs/notation/` are self-made, simplified BPMN 2.0 shapes, one SVG per element named after it.
+The details are in the Javadoc of the class named in each row.
 A step that reaches a flow node not listed as supported fails with `ProcessEngineException`.
 Do not invent Camunda-like APIs to fill a gap.
 
 ## Elements
 
-- `adHocSubProcess`: not supported (#77).
-- `boundaryEvent`: not supported (#61).
-- `businessRuleTask`: not supported (#67).
-- `callActivity`: supported (`CallActivityInvoker`).
-  A wait state: reaching it starts the latest definition named by the local part of `calledElement` as a child instance whose `ProcessInstance.parentStep()` is the call step.
+| Notation | Element | Support |
+|----------|---------|---------|
+| ![adHocSubProcess](notation/adHocSubProcess.svg) | `adHocSubProcess` | not supported (#77) |
+| ![boundaryEvent](notation/boundaryEvent.svg) | `boundaryEvent` | not supported (#61) |
+| ![businessRuleTask](notation/businessRuleTask.svg) | `businessRuleTask` | not supported (#67) |
+| ![callActivity](notation/callActivity.svg) | `callActivity` | supported (`CallActivityInvoker`) |
+| ![complexGateway](notation/complexGateway.svg) | `complexGateway` | not supported (#57) |
+| ![endEvent](notation/endEvent.svg) | `endEvent` | supported without event definition (`EndEventInvoker`); event definitions are not supported (#60) |
+| ![eventBasedGateway](notation/eventBasedGateway.svg) | `eventBasedGateway` | not supported (#57) |
+| ![exclusiveGateway](notation/exclusiveGateway.svg) | `exclusiveGateway` | supported (`ExclusiveGatewayInvoker`, `FlowSelector`) |
+| ![inclusiveGateway](notation/inclusiveGateway.svg) | `inclusiveGateway` | not supported (#57) |
+| ![intermediateEvent](notation/intermediateEvent.svg) | `intermediateCatchEvent`, `intermediateThrowEvent` | not supported (#61) |
+| ![manualTask](notation/manualTask.svg) | `manualTask` | supported (`ManualTaskInvoker`) |
+| ![multiInstanceLoopCharacteristics](notation/multiInstanceLoopCharacteristics.svg) | `multiInstanceLoopCharacteristics` | supported on `task`, `serviceTask` and `scriptTask` (`loop.MultiInstanceLoop`) |
+| ![parallelGateway](notation/parallelGateway.svg) | `parallelGateway` | supported (`ParallelGatewayInvoker`) |
+| ![receiveTask](notation/receiveTask.svg) | `receiveTask` | not supported (#69) |
+| ![scriptTask](notation/scriptTask.svg) | `scriptTask` | supported (`ScriptTaskInvoker`, `SpelScriptRunner`) |
+| ![sendTask](notation/sendTask.svg) | `sendTask` | not supported (#68) |
+| ![sequenceFlow](notation/sequenceFlow.svg) | `sequenceFlow` | supported, with optional `conditionExpression` (see "Expressions") |
+| ![serviceTask](notation/serviceTask.svg) | `serviceTask` | supported (`ServiceTaskInvoker`) |
+| ![standardLoopCharacteristics](notation/standardLoopCharacteristics.svg) | `standardLoopCharacteristics` | supported on `task`, `serviceTask` and `scriptTask` (`ActivityLoop`) |
+| ![startEvent](notation/startEvent.svg) | `startEvent` | supported without event definition (`StartEventInvoker`, `ProcessEngineService`, `SubProcessInvoker`); event definitions are not supported (#60) |
+| ![subProcess](notation/subProcess.svg) | `subProcess` (embedded) | supported (`SubProcessInvoker`, `SubProcessScopes`) |
+| ![task](notation/task.svg) | `task` | supported (`TaskInvoker`) |
+| ![transaction](notation/transaction.svg) | `transaction` | not supported (#77) |
+| ![userTask](notation/userTask.svg) | `userTask` | supported (`UserTaskInvoker`, `ProcessEngineService`) |
+
+## Element details
+
+- `callActivity`: a wait state: reaching it starts the latest definition named by the local part of `calledElement` as a child instance whose `ProcessInstance.parentStep()` is the call step.
   When the child ends, the call step runs, passes the variables back, completes and takes its outgoing flows like any activity.
   Without mapping, all variables are copied in and merged back; any `spring:in`/`spring:out` extension element (`source`, `target`) makes both directions explicit.
   A missing or unknown `calledElement` or an invalid mapping fails the step that takes the flow to the call activity.
   A child that fails or never ends leaves the parent waiting, and ending a parent does not end its children (#92).
   Loop characteristics fail (#59).
-- `complexGateway`: not supported (#57).
-- `endEvent`: supported without event definition (`EndEventInvoker`).
-  At the top level it ends the instance once no step of the instance is pending; inside a sub-process it only completes its step.
+- `endEvent`: at the top level it ends the instance once no step of the instance is pending; inside a sub-process it only completes its step.
   If the instance was started by a call activity, its end resumes the waiting call step.
-  Event definitions are not supported (#60).
-- `eventBasedGateway`: not supported (#57).
-- `exclusiveGateway`: supported (`ExclusiveGatewayInvoker`, `FlowSelector`).
-  Takes the first non-default outgoing flow in document order without condition or with a true condition, else the `default` flow, and fails if there is none.
-- `inclusiveGateway`: not supported (#57).
-- `intermediateCatchEvent`, `intermediateThrowEvent`: not supported (#61).
-- `manualTask`: supported (`ManualTaskInvoker`).
-  Passed through like a plain `task`, without waiting; its standard and multi-instance loops run like those of a plain `task`.
-- `multiInstanceLoopCharacteristics`: supported on `task`, `serviceTask` and `scriptTask` (`loop.MultiInstanceLoop`).
-  One step per instance, below the pending step of the activity; parallel loops create all instance steps at once, sequential loops one after the other.
+- `exclusiveGateway`: takes the first non-default outgoing flow in document order without condition or with a true condition, else the `default` flow, and fails if there is none.
+- `manualTask`: passed through like a plain `task`, without waiting; its standard and multi-instance loops run like those of a plain `task`.
+- `multiInstanceLoopCharacteristics`: one step per instance, below the pending step of the activity; parallel loops create all instance steps at once, sequential loops one after the other.
   The number of instances is `loopCardinality` (SpEL) or the size of the collection variable named by `loopDataInputRef`.
   It is determined when the activity is reached, so an invalid loop fails the step that takes the flow to the activity.
   `inputDataItem` and `outputDataItem` are local to an instance; the outputs become the list variable named by `loopDataOutputRef`.
   `completionCondition` (SpEL) sees the BPMN names `loopCounter`, `numberOfInstances`, `numberOfActiveInstances`, `numberOfCompletedInstances` and `numberOfTerminatedInstances`.
   `behavior` other than `All` and `complexBehaviorDefinition` fail.
-- `parallelGateway`: supported (`ParallelGatewayInvoker`).
-  With at most one incoming flow it is a fork and takes all outgoing flows.
+- `parallelGateway`: with at most one incoming flow it is a fork and takes all outgoing flows.
   With more incoming flows it is a join: it continues once a step is pending at the gateway for every incoming flow of the same scope, and parks the step without task otherwise.
   A join that can never complete keeps the instance running forever (#91).
-- `receiveTask`: not supported (#69).
-- `scriptTask`: supported (`ScriptTaskInvoker`, `SpelScriptRunner`).
-  SpEL only (`scriptFormat` absent or `https://nemeses.de/spring-bpmn/spel`); statements are separated by `;`.
+- `scriptTask`: SpEL only (`scriptFormat` absent or `https://nemeses.de/spring-bpmn/spel`); statements are separated by `;`.
   Writes only by assigning plain variable names (`amount = amount * 2`, `count++`); no `null`, no removal.
-- `sendTask`: not supported (#68).
-- `sequenceFlow`: supported, with optional `conditionExpression` (see "Expressions").
-  An activity takes every flow without condition and every flow whose condition is true, and its `default` flow only if no condition is true.
+- `sequenceFlow`: an activity takes every flow without condition and every flow whose condition is true, and its `default` flow only if no condition is true.
   Conditional flows out of start events and parallel gateways fail.
-- `serviceTask`: supported (`ServiceTaskInvoker`).
-  Calls the `BpmnNodeImplementation` bean named by the extension attribute `spring:bean` (namespace `https://nemeses.de/spring-bpmn`).
-- `standardLoopCharacteristics`: supported on `task`, `serviceTask` and `scriptTask` (`ActivityLoop`).
-  All iterations run in one step and transaction; `loopCondition` (SpEL, with the variable `loopCounter`), `testBefore` and `loopMaximum` are evaluated.
+- `serviceTask`: calls the `BpmnNodeImplementation` bean named by the extension attribute `spring:bean` (namespace `https://nemeses.de/spring-bpmn`).
+- `standardLoopCharacteristics`: all iterations run in one step and transaction; `loopCondition` (SpEL, with the variable `loopCounter`), `testBefore` and `loopMaximum` are evaluated.
   A loop whose condition never becomes false and has no `loopMaximum` runs forever in its worker.
-- `startEvent`: supported without event definition (`StartEventInvoker`, `ProcessEngineService`, `SubProcessInvoker`).
-  Every start event of the process (or of the entered sub-process) gets a step.
-  Event definitions are not supported (#60).
-- `subProcess` (embedded): supported (`SubProcessInvoker`, `SubProcessScopes`).
-  Its start events get steps whose `ProcessStep.parentStepId()` is the sub-process step, which stays pending until none of its child steps is pending, then is left in a task of its own and takes its outgoing flows like an activity.
+- `startEvent`: every start event of the process (or of the entered sub-process) gets a step.
+- `subProcess` (embedded): its start events get steps whose `ProcessStep.parentStepId()` is the sub-process step, which stays pending until none of its child steps is pending, then is left in a task of its own and takes its outgoing flows like an activity.
   Nested sub-processes and parallel paths inside one work.
   A top-level sub-process without outgoing flow does not end the instance; only a top-level `endEvent` does.
   Event sub-processes (`triggeredByEvent`, #90), a sub-process without start event and loop characteristics (#59) fail the step that takes the flow to the sub-process.
-- `task`: supported (`TaskInvoker`), does nothing and takes its outgoing flows like any activity.
-- `transaction`: not supported (#77).
-- `userTask`: supported (`UserTaskInvoker`, `ProcessEngineService`).
-  A wait state: reaching it only creates its pending step, the open user task, which gets no `bpmnNodeTask` and keeps the instance running.
+- `task`: does nothing and takes its outgoing flows like any activity.
+- `userTask`: a wait state: reaching it only creates its pending step, the open user task, which gets no `bpmnNodeTask` and keeps the instance running.
   `ProcessEngineService.openUserTasks` lists the open user tasks of an instance, including those inside embedded sub-processes.
   `ProcessEngineService.completeUserTask(stepId, variables)` adds or replaces the given variables, completes the step and takes its outgoing flows like any activity.
   Completing an unknown or completed step, a step that is no user task or one of an ended instance fails with `ProcessEngineException`.

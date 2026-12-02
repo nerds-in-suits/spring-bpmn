@@ -83,7 +83,7 @@ These keep parallel PRs from conflicting in the docs.
 
 - Behaviour belongs in the Javadoc of the class or method that implements it, not in Markdown.
 - `ARCHITECTURE.md` has one short bullet per key type, module, flow step and property; add or change only the bullet or row of your change.
-- `docs/bpmn-support.md` has one bullet per BPMN element or engine feature; change only the bullet of the element you work on.
+- `docs/bpmn-support.md` has one table row per BPMN element (with its notation icon in `docs/notation/<element>.svg`), one details bullet per supported element and one bullet per engine feature; change only the row and bullet of the element you work on.
 - Missing features and known gaps are GitHub issues; the docs describe what exists and link the issue (`#N`) for what does not.
 - Write one sentence per line; never reflow or rewrite lines you do not change.
 - Insert new bullets and table rows at their alphabetical position, never just at the end.
