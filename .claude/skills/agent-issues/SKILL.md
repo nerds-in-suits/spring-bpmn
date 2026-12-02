@@ -1,38 +1,37 @@
 ---
 name: agent-issues
-description: Run the agent-refine skill and then the agent-implement skill, and aggregate both reports into one. Use when the user runs /agent-issues or asks to work through both the agent-refine- and the agent-implement-labelled issues.
+description: Run the agent-refine and the agent-implement skill in parallel, and aggregate both reports into one. Use when the user runs /agent-issues or asks to work through both the agent-refine- and the agent-implement-labelled issues.
 ---
 
 # Work through `agent-refine`- and `agent-implement`-labelled GitHub issues
 
-This skill adds no rules of its own; it only runs the two skills below and combines their reports.
+This skill adds no rules of its own; it only runs the two skills below side by side and combines their reports.
 
 ## 0. Collect the work of both skills
 
-Run both collection scripts up front, as two parallel tool calls from the repository root; they only read from GitHub:
+Run the two collection scripts from the repository root, one after the other; they only read from GitHub:
 
 ```text
 bash .claude/skills/agent-refine/candidates.sh
-bash .claude/skills/agent-implement/candidates.sh
+bash .claude/skills/agent-implement/candidates.sh --refining N,M
 ```
 
-Their output format and verdicts are described in section 1 of the respective skill.
-If neither script reports an issue with a verdict other than `skip: ...`, report the two verdict lists in one combined report (section 3) and stop.
+Pass `--refining` the numbers of all issues with verdict `work` in the output of the first script (leave the option out if there are none).
+Those issues get a refining agent in this run, so the second script gives them the verdict `skip: being refined` even if they also carry the `agent-implement` label; they are implemented in a later run, from their refined description.
+The output format and verdicts are described in section 1 of the respective skill.
+If neither script reports an issue with a verdict other than `skip: ...`, report the two verdict lists in one combined report (section 2) and stop.
 
-## 1. Run `agent-refine`
+## 1. Start all agents at once
 
-Invoke the `agent-refine` skill and follow it completely, including waiting for all of its agents to finish.
-Use the output of its script from section 0 instead of running the script again.
-Keep its report; do not show it to the user yet.
+Read the `agent-refine` and the `agent-implement` skill, and follow both, with these changes:
 
-## 2. Run `agent-implement`
+- Use the script output from section 0 instead of running the scripts again.
+- Spawn the refining agents (`agent-refine` section 2), the implementing agents (`agent-implement` section 2) and the merge agents (`agent-implement` section 2b) together in a single message, so they all run in parallel.
+- Do the housekeeping of `agent-implement` section 4 while they run.
 
-Then invoke the `agent-implement` skill and follow it completely, including its housekeeping and waiting for all of its agents to finish.
-Run it after `agent-refine` so that an issue carrying both labels is implemented from its refined description.
-If section 1 started agents, run its script again, because the refined descriptions change the prompt data; otherwise use the output from section 0.
-Keep its report as well.
+Wait until all agents have finished; keep each skill's report and do not show them to the user yet.
 
-## 3. Report
+## 2. Report
 
 Give the user one combined report with two sections, `Refined` and `Implemented`, each holding the lines of the corresponding skill's report (one line per issue or merged PR: number, title, outcome).
 If a skill found nothing to do, say so in one line in its section.

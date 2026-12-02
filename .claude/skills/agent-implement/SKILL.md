@@ -20,6 +20,7 @@ After that come a block (`===== PR #P of issue #N`, `URL:`, `Branch:`, `Mergeabl
 A PR belongs to an issue when its body closes the issue (`Closes #N`, `Fixes #N`, `Resolves #N`) or its branch is named `.../issue-N-...`.
 The verdicts encode these rules, checked in this order; say why an issue was skipped in the final summary:
 
+- `skip: being refined`: only with `--refining N,M`, which the `agent-issues` skill passes for the issues that get a refining agent in the same run; they are implemented in a later run, from their refined description.
 - `skip: blocked by #A,#B`: the issue is **blocked by** another issue that is still open (GitHub "Blocked by" relationship). This also applies to follow-ups and merges. Name the blocking issues in the summary.
 - `merge PR #P`: the issue's open PR is reported by GitHub as `CONFLICTING` (the script queries `UNKNOWN` once more). Such a PR gets a **merge agent** (section 2b) instead of a follow-up agent for the same issue; do not start both for one branch in the same run.
 - `follow-up PR #P`: an open PR exists, but it has unresolved review threads, or the user commented on the issue after the PR's last commit. Hand the issue to an agent as a **follow-up** (push to the existing branch, do not open a second PR).
