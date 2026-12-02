@@ -32,6 +32,7 @@
         <module>spring-bpmn-repository-jpa</module>
         <module>spring-bpmn</module>
         <module>spring-bpmn-rest</module>
+        <module>spring-bpmn-camunda7</module>
         <module>spring-bpmn-ui</module>
         <module>spring-bpmn-demo</module>
     </modules>
@@ -51,6 +52,12 @@
                         <artifactId>maven-surefire-plugin</artifactId>
                     </exclusion>
                 </exclusions>
+            </dependency>
+            <!-- Camunda 7 REST API contract (OpenAPI specification, no engine code) of spring-bpmn-camunda7. -->
+            <dependency>
+                <groupId>org.camunda.bpm</groupId>
+                <artifactId>camunda-engine-rest-openapi</artifactId>
+                <version>7.24.0</version>
             </dependency>
             <!-- test: no test may use Mockito (see AGENTS.md); JUnit 4 is not supported either. -->
             <dependency>
@@ -98,6 +105,11 @@
             <dependency>
                 <groupId>de.nemeses.spring</groupId>
                 <artifactId>spring-bpmn-rest</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>de.nemeses.spring</groupId>
+                <artifactId>spring-bpmn-camunda7</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>

@@ -4,6 +4,7 @@ Software architecture of `spring-bpmn`, a BPMN 2.0 process engine for Spring Boo
 Read this before changing module structure or key types.
 Build, style and documentation rules are in `AGENTS.md`.
 Which BPMN elements are executed, and their limits, is in [`docs/bpmn-support.md`](docs/bpmn-support.md).
+Which endpoints of the Camunda 7 REST API are served, and their limits, is in [`docs/camunda7-support.md`](docs/camunda7-support.md).
 The behaviour of each type is described in its Javadoc; this file only says what a type is for.
 
 ## Goal
@@ -19,6 +20,7 @@ spring-bpmn ──> spring-tasks   <── spring-tasks-jpa
      ^                         <── spring-tasks-jms
      ├─────── spring-bpmn-repository-jpa
      └─────── spring-bpmn-rest <── spring-bpmn-ui
+                               <── spring-bpmn-camunda7
 ```
 
 An arrow points from the dependent module to the module it depends on.
@@ -30,6 +32,7 @@ The application chooses the concrete backends by adding implementation modules t
 |--------|----------------|
 | `conventions` | Checkstyle/PMD/SpotBugs rulesets and Eclipse prefs. Independent POM. |
 | `spring-bpmn` | Parses BPMN documents, registers process definitions and executes process instances on `spring-tasks`; contains the repository API. |
+| `spring-bpmn-camunda7` | Camunda 7 REST API (`engine-rest` 7.24, generated from its OpenAPI specification) on the engine through adapters, secured like `spring-bpmn-rest`; unmapped endpoints answer `501`. |
 | `spring-bpmn-demo` | Runnable demo application (executable jar) with all modules except `spring-tasks-jms`, H2 and sample processes; not a library. |
 | `spring-bpmn-repository-jpa` | JPA implementation of the repository API of `spring-bpmn`. |
 | `spring-bpmn-rest` | REST API (JSON) for process definitions, process instances with their steps, and user tasks, secured with Spring Security. |
@@ -50,6 +53,19 @@ Package-private helpers are listed when they hold engine behaviour.
 - `ProcessDefinitionAutoConfiguration`: component-scans the package and `exec` with its invoker sub-packages, but not the sub-packages of other modules (`repository.jpa`, `rest`); needs a `ProcessDefinitionService`, `ProcessInstanceRepository`, `ProcessStepRepository` and `TaskService` bean.
 - `ProcessDefinitionRegistrar`: registers every `process` of every `ProcessDefinitionSource` document on startup, skipping unchanged ones.
 - `ProcessDefinitionSource`: contributes BPMN documents to register.
+
+### `de.nemeses.spring.bpmn.camunda7` (module `spring-bpmn-camunda7`)
+
+- `api.*Api`, `model.*`: Spring MVC interfaces (one per endpoint group) and models generated at build time from `org.camunda.bpm:camunda-engine-rest-openapi`; every default method throws `Camunda7NotImplementedException`.
+- `Camunda7AutoConfiguration`: registers the adapters in a servlet web application with a `ProcessEngineService` and prefixes their paths with `spring.bpmn.camunda7.base-path`; fails the startup without Spring Security like `BpmnRestAutoConfiguration`.
+- `Camunda7ExceptionHandler`: maps the exceptions of the adapters to RFC 9457 problem details like `BpmnRestExceptionHandler`.
+- `Camunda7NotImplementedException`: `501 Not Implemented` problem detail naming the endpoint and what of it is not implemented.
+- `Camunda7Properties`: the `spring.bpmn.camunda7.*` settings.
+- `Camunda7SecurityConfiguration`: the replaceable chain `camunda7SecurityFilterChain` for `<base-path>/**`, built from the `spring.bpmn.rest.security.*` properties; endpoints without authority property need an authenticated user.
+- `DefinitionVersions`: Camunda ids (`<key>:<version>`), keys and version numbers of the process definition versions.
+- `DeploymentAdapter`, `EngineAdapter`, `ProcessDefinitionAdapter`, `ProcessInstanceAdapter`, `TaskAdapter`: the adapters of the supported endpoint groups, calling `ProcessEngineService`, `ProcessDefinitionService`, the repositories and `BpmnParser`.
+- `NotImplementedAdapter`: implements the interfaces of all endpoint groups without adapter, whose default methods answer `501`.
+- `TypedVariables`: converts Camunda typed variables to and from the JSON values of the engine.
 
 ### `de.nemeses.spring.bpmn.demo` (module `spring-bpmn-demo`)
 
@@ -207,19 +223,21 @@ Bind them with one `@ConfigurationProperties` record per module and `@DefaultVal
 
 | Property | Module | Default | Description |
 |----------|--------|---------|-------------|
+| `spring.bpmn.camunda7.base-path` | `spring-bpmn-camunda7` | `/engine-rest` | Path prefix of all Camunda 7 REST endpoints; must start with `/` (`Camunda7Properties`). |
+| `spring.bpmn.camunda7.engine-name` | `spring-bpmn-camunda7` | `default` | Name of the process engine answered by `GET /engine` of the Camunda 7 REST API; not empty (`Camunda7Properties`). |
 | `spring.bpmn.process-definition-locations` | `spring-bpmn` | `classpath*:/process-definitions/*.bpmn` | Resource patterns scanned on startup for BPMN documents to register as process definitions (`ConfiguredLocationsProcessDefinitionSource`). |
 | `spring.bpmn.rest.base-path` | `spring-bpmn-rest` | `/api/bpmn/v1` | Path prefix of all REST endpoints; must start with `/` (`BpmnRestProperties`). |
 | `spring.bpmn.rest.default-page-size` | `spring-bpmn-rest` | `20` | Page size of paged lists (`GET /process-instances`) without `size` parameter; positive (`BpmnRestProperties`). |
-| `spring.bpmn.rest.deployment-enabled` | `spring-bpmn-rest` | `false` | Whether `POST /process-definitions` deploys BPMN documents at runtime; if `false` it answers `403 Forbidden` (`BpmnRestProperties`). |
+| `spring.bpmn.rest.deployment-enabled` | `spring-bpmn-rest` | `false` | Whether `POST /process-definitions` deploys BPMN documents at runtime; if `false` it answers `403 Forbidden`; also applies to `POST /deployment/create` of `spring-bpmn-camunda7` (`BpmnRestProperties`). |
 | `spring.bpmn.rest.max-page-size` | `spring-bpmn-rest` | `100` | Largest page size; larger `size` parameters are reduced to it; not less than the default page size (`BpmnRestProperties`). |
-| `spring.bpmn.rest.security.authority.complete-user-task` | `spring-bpmn-rest` | empty | Authority required for `POST /user-tasks/{id}/complete`; empty means any authenticated user (`BpmnRestProperties`). |
-| `spring.bpmn.rest.security.authority.deploy` | `spring-bpmn-rest` | empty | Authority required for `POST /process-definitions`; empty means any authenticated user (`BpmnRestProperties`). |
-| `spring.bpmn.rest.security.authority.read-definitions` | `spring-bpmn-rest` | empty | Authority required for `GET /process-definitions/**`; empty means any authenticated user (`BpmnRestProperties`). |
-| `spring.bpmn.rest.security.authority.read-instances` | `spring-bpmn-rest` | empty | Authority required for `GET /process-instances/**` (with steps and variables) and `GET /user-tasks/**`; empty means any authenticated user (`BpmnRestProperties`). |
-| `spring.bpmn.rest.security.authority.start-instance` | `spring-bpmn-rest` | empty | Authority required for `POST /process-instances`; empty means any authenticated user (`BpmnRestProperties`). |
-| `spring.bpmn.rest.security.authority.update-variables` | `spring-bpmn-rest` | empty | Authority required for `PATCH`, `PUT` and `DELETE` of `/process-instances/{id}/variables/**`; empty means any authenticated user (`BpmnRestProperties`). |
-| `spring.bpmn.rest.security.enabled` | `spring-bpmn-rest` | `true` | Whether the module secures the REST API with `bpmnRestSecurityFilterChain`; if `true` without Spring Security on the classpath the startup fails, only an explicit `false` leaves the API unsecured (`BpmnRestProperties`). |
-| `spring.bpmn.rest.security.http-basic` | `spring-bpmn-rest` | `true` | Whether the REST API accepts HTTP Basic authentication besides the session of the application's login (`BpmnRestProperties`). |
+| `spring.bpmn.rest.security.authority.complete-user-task` | `spring-bpmn-rest` | empty | Authority required for `POST /user-tasks/{id}/complete` and Camunda `POST /task/{id}/complete`; empty means any authenticated user (`BpmnRestProperties`). |
+| `spring.bpmn.rest.security.authority.deploy` | `spring-bpmn-rest` | empty | Authority required for `POST /process-definitions` and Camunda `POST /deployment/create`; empty means any authenticated user (`BpmnRestProperties`). |
+| `spring.bpmn.rest.security.authority.read-definitions` | `spring-bpmn-rest` | empty | Authority required for `GET /process-definitions/**` and Camunda `GET /process-definition/**` and `GET /deployment/**`; empty means any authenticated user (`BpmnRestProperties`). |
+| `spring.bpmn.rest.security.authority.read-instances` | `spring-bpmn-rest` | empty | Authority required for `GET /process-instances/**` (with steps and variables) and `GET /user-tasks/**`, and Camunda `GET /process-instance/**` and `GET /task/**`; empty means any authenticated user (`BpmnRestProperties`). |
+| `spring.bpmn.rest.security.authority.start-instance` | `spring-bpmn-rest` | empty | Authority required for `POST /process-instances` and Camunda `POST /process-definition/{id}/start` (also by key); empty means any authenticated user (`BpmnRestProperties`). |
+| `spring.bpmn.rest.security.authority.update-variables` | `spring-bpmn-rest` | empty | Authority required for `PATCH`, `PUT` and `DELETE` of `/process-instances/{id}/variables/**`, and Camunda `POST`, `PUT` and `DELETE` of `/process-instance/{id}/variables/**`; empty means any authenticated user (`BpmnRestProperties`). |
+| `spring.bpmn.rest.security.enabled` | `spring-bpmn-rest` | `true` | Whether the module secures the REST API with `bpmnRestSecurityFilterChain`, and `spring-bpmn-camunda7` the Camunda 7 REST API with `camunda7SecurityFilterChain`; if `true` without Spring Security on the classpath the startup fails, only an explicit `false` leaves the API unsecured (`BpmnRestProperties`). |
+| `spring.bpmn.rest.security.http-basic` | `spring-bpmn-rest` | `true` | Whether the REST API and the Camunda 7 REST API accept HTTP Basic authentication besides the session of the application's login (`BpmnRestProperties`). |
 | `spring.bpmn.ui.logout-path` | `spring-bpmn-ui` | `/logout` | Logout path below the servlet context path that the header of the UI links to; empty hides the link, otherwise it must start with `/` (`BpmnUiProperties`). |
 | `spring.bpmn.ui.refresh-interval` | `spring-bpmn-ui` | `10s` | `Duration` in which the detail page of a running process instance reloads its data; `0` disables the auto-refresh, negative values are rejected (`BpmnUiProperties`). |
 | `spring.tasks.error-backoff` | `spring-tasks` | `1s` | `Duration` a worker pauses after `TaskPersistence.next()` failed, to avoid a busy loop (`TaskProperties`). |

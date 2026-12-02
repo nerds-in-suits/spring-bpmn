@@ -13,6 +13,7 @@ No Maven wrapper; the only runnable `@SpringBootApplication` main class is in `s
 |--------|----------|------|
 | `conventions` | `de.nemeses:conventions:1.2.0` | Checkstyle/PMD/SpotBugs rulesets and Eclipse prefs; independent POM, no Java sources. |
 | `spring-bpmn` | `de.nemeses.spring:spring-bpmn` | The BPMN engine and its repository API. |
+| `spring-bpmn-camunda7` | `de.nemeses.spring:spring-bpmn-camunda7` | Camunda 7 REST API on the engine (adapters, interfaces generated from the OpenAPI specification). |
 | `spring-bpmn-demo` | `de.nemeses.spring:spring-bpmn-demo` | Runnable demo application (executable jar), not a library. |
 | `spring-bpmn-repository-jpa` | `de.nemeses.spring:spring-bpmn-repository-jpa` | JPA implementation of the repository API. |
 | `spring-tasks` | `de.nemeses.spring:spring-tasks` | Task scheduling and execution API and core. |
@@ -86,6 +87,7 @@ These keep parallel PRs from conflicting in the docs.
 - Behaviour belongs in the Javadoc of the class or method that implements it, not in Markdown.
 - `ARCHITECTURE.md` has one short bullet per key type, module, flow step and property; add or change only the bullet or row of your change.
 - `docs/bpmn-support.md` has one table row per BPMN element (with its notation icon in `docs/notation/<element>.svg`), one details bullet per supported element and one bullet per engine feature; change only the row and bullet of the element you work on.
+- `docs/camunda7-support.md` has one bullet per Camunda 7 REST endpoint group; change only the bullet of the group you work on.
 - Missing features and known gaps are GitHub issues; the docs describe what exists and link the issue (`#N`) for what does not.
 - Write one sentence per line; never reflow or rewrite lines you do not change.
 - Insert new bullets and table rows at their alphabetical position, never just at the end.
