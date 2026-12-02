@@ -1,6 +1,6 @@
 ---
 name: agent-refine
-description: Fetch all open GitHub issues labelled "agent-refine" and start one agent per issue to make its description more precise, add acceptance criteria and an implementation sketch, and ask open questions in the issue; never creates branches or PRs. Use when the user runs /agent-refine or asks to refine the agent-refine-labelled issues.
+description: Fetch all open GitHub issues labelled "agent-refine" and start one agent per issue to make its description more precise, add an implementation sketch, and ask open questions in the issue; never creates branches or PRs. Use when the user runs /agent-refine or asks to refine the agent-refine-labelled issues.
 ---
 
 # Work through `agent-refine`-labelled GitHub issues
@@ -20,7 +20,7 @@ The verdicts encode these skip rules; say why an issue was skipped in the final 
 
 - `skip: blocked by #A,#B`: the issue is **blocked by** another issue that is still open (GitHub "Blocked by" relationship). Name the blocking issues in the summary.
 - `skip: waiting for user`: the last comment on the issue is from Claude (a question was asked or a refinement was posted) and the user has not replied since. Claude posts as the user's account, so Claude comments start with the prefix `🤖 Claude:`; treat comments starting with it as Claude's.
-- `skip: waiting for user` also applies to an issue without comments whose body starts with `🤖 Claude:` and already has an `## Open questions`, `## Acceptance criteria` or `## Implementation plan` section: Claude created it already refined, and it waits for the user.
+- `skip: waiting for user` also applies to an issue without comments whose body starts with `🤖 Claude:` and already has an `## Open questions` or `## Implementation plan` section: Claude created it already refined, and it waits for the user.
 - `work`: start a refining agent (section 2).
 
 If no issue has the verdict `work`, report that and stop.
@@ -44,13 +44,13 @@ Prompt for each agent (fill in the issue number, title, body, comments, URL from
 > 1. Read the issue and the code it touches.
 > 2. Rewrite the issue description with `gh issue edit N --body-file <file>` (write the file to your scratchpad, not into the repository) so it has these sections:
 >    - `## Description`: what is wanted and why, precise and in terms of the existing types and modules; fix vague wording, but do not change the author's intent.
->    - `## Acceptance criteria`: a checklist (`- [ ] ...`) of verifiable outcomes, including tests and the doc lines (`ARCHITECTURE.md`, `docs/bpmn-support.md`) the change must touch.
+>    No `## Acceptance criteria` section: it only repeats the description and the plan; remove one left by an earlier refinement.
 >    - `## Implementation plan`: a short sketch of the steps, naming the modules, classes and configuration properties involved; no code.
 >    - `## Open questions`: only if there are any; otherwise leave the section out.
 >    - `## Original description`: the author's original text, unchanged, quoted with `>`. If the body already has this section from an earlier refinement, keep it as is.
 >    Keep the title unless it is misleading; then fix it with `gh issue edit N --title "..."`.
 > 3. If anything is ambiguous or needs a decision, **do not guess**: list it under `## Open questions` and ask it in a comment, `gh issue comment N --body "🤖 Claude: <question>"`.
-> 4. Otherwise comment `gh issue comment N --body "🤖 Claude: refined the description, acceptance criteria and implementation plan."`.
+> 4. Otherwise comment `gh issue comment N --body "🤖 Claude: refined the description and implementation plan."`.
 > 5. Never close the issue and never add or remove labels on any issue, including issues you create; only the user labels issues.
 >
 > Report back in a few lines: what you changed in the issue, and the questions you asked, or why you stopped.
