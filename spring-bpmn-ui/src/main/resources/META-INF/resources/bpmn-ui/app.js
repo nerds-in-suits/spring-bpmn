@@ -15,6 +15,8 @@
  * The diagram is rendered by the bpmn-js navigated viewer (global BpmnJS), which keeps the bpmn.io watermark visible.
  * In the diagram the mouse wheel scrolls (Shift+wheel horizontally), Ctrl+wheel zooms and dragging moves it;
  * the buttons over the diagram zoom in and out and fit it into the pane (see zoomDiagram and fitDiagram).
+ * The diagram always takes the full width; dragging the bar below it changes its height (see startDiagramResize),
+ * which the browser keeps in its localStorage.
  * A document without diagram interchange (BPMN DI) is laid out by bpmn-auto-layout (import map of index.html).
  * The detail page of a running instance reloads its data every refreshInterval of config.json (see refreshInstance).
  * A pending step whose execution failed is shown as failed, in red in the diagram, with its error in the steps table
@@ -28,6 +30,10 @@ document.addEventListener('alpine:init', () => {
   let rowKey = 0;
   // the margin in screen pixels between the fitted diagram and the border of its pane
   const DIAGRAM_PADDING = 24;
+  // the smallest height in pixels the bar below the diagram can drag it to (also min-height in app.css), and the key
+  // of the localStorage entry that keeps the chosen height
+  const DIAGRAM_MIN_HEIGHT = 200;
+  const DIAGRAM_HEIGHT_KEY = 'bpmnUiDiagramHeight';
   // the pending timer of the auto-refresh, and whether a refresh is in flight
   let refreshTimer = null;
   let refreshing = false;
@@ -62,6 +68,7 @@ document.addEventListener('alpine:init', () => {
     variables: { rows: [], removed: [], message: null, error: null, busy: false },
 
     async init() {
+      this.restoreDiagramHeight();
       try {
         const config = await this.get('config.json');
         this.api = config.apiBasePath;
@@ -245,6 +252,8 @@ document.addEventListener('alpine:init', () => {
           await this.$nextTick();
           if (!viewer) {
             viewer = new BpmnJS({ container: this.$refs.diagram });
+            // bpmn-js caches the size of its container; a new width or height of the page or the bar updates it
+            new ResizeObserver(() => viewer.get('canvas').resized()).observe(this.$refs.diagram);
           }
           let xml = await this.getXml(this.api + '/process-instances/' + encodeURIComponent(id) + '/bpmn');
           const generated = !this.hasDiagram(xml);
@@ -331,6 +340,67 @@ document.addEventListener('alpine:init', () => {
     zoomDiagram(direction) {
       if (viewer) {
         viewer.get('zoomScroll').stepZoom(direction);
+      }
+    },
+
+    /**
+     * Starts dragging the bar below the diagram with the primary button: the bar captures the pointer, so the height
+     * follows it until the button is released, also when the pointer leaves the bar; the height is stored then.
+     */
+    startDiagramResize(event) {
+      if (event.button !== 0) {
+        return;
+      }
+      event.preventDefault();
+      const bar = event.currentTarget;
+      const startY = event.clientY;
+      const startHeight = this.$refs.diagram.clientHeight;
+      const move = (moved) => this.setDiagramHeight(startHeight + moved.clientY - startY);
+      const end = () => {
+        bar.removeEventListener('pointermove', move);
+        bar.removeEventListener('pointerup', end);
+        bar.removeEventListener('pointercancel', end);
+        this.storeDiagramHeight();
+      };
+      bar.setPointerCapture(event.pointerId);
+      bar.addEventListener('pointermove', move);
+      bar.addEventListener('pointerup', end);
+      bar.addEventListener('pointercancel', end);
+    },
+
+    /** Changes the height of the diagram by delta pixels (arrow keys on the bar below it) and stores it. */
+    resizeDiagramBy(delta) {
+      this.setDiagramHeight(this.$refs.diagram.clientHeight + delta);
+      this.storeDiagramHeight();
+    },
+
+    /**
+     * Sets the height of the diagram in pixels, at least DIAGRAM_MIN_HEIGHT; the width always is the page's. The
+     * ResizeObserver of the viewer (see showDiagram) tells bpmn-js the new size, which keeps zoom and scroll position
+     * and shows more or less of the diagram; the fit button fits it into the new size.
+     */
+    setDiagramHeight(height) {
+      this.$refs.diagram.style.height = Math.max(DIAGRAM_MIN_HEIGHT, Math.round(height)) + 'px';
+    },
+
+    /** Stores the height of the diagram in the localStorage of the browser, for all instances and later visits. */
+    storeDiagramHeight() {
+      try {
+        localStorage.setItem(DIAGRAM_HEIGHT_KEY, String(this.$refs.diagram.clientHeight));
+      } catch (e) {
+        // storage disabled or full: the height only lasts until the page is reloaded
+      }
+    },
+
+    /** Restores the height of the diagram stored by storeDiagramHeight, if any; otherwise app.css sets the default. */
+    restoreDiagramHeight() {
+      try {
+        const height = Number(localStorage.getItem(DIAGRAM_HEIGHT_KEY));
+        if (height > 0) {
+          this.setDiagramHeight(height);
+        }
+      } catch (e) {
+        // storage disabled: the default height of app.css stays
       }
     },
 
