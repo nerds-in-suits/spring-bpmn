@@ -9,16 +9,21 @@ These runs only work on issues: **never create branches, commits, pushes or pull
 
 ## 1. Collect candidate issues
 
+Run the collection script from the repository root; it only reads from GitHub and needs nothing but bash and `gh`:
+
 ```text
-gh issue list --label agent-refine --state open --json number,title,body,author,comments,url --limit 100
+bash .claude/skills/agent-refine/candidates.sh
 ```
 
-Skip an issue (and say why in the final summary) when any of these hold:
+It prints one line per open `agent-refine` issue, `#N<TAB>verdict<TAB>title`, followed by a block (`===== #N title`, `URL:`, `----- body`, `----- comment <date>`) with the prompt data of every issue whose verdict is `work`.
+The verdicts encode these skip rules; say why an issue was skipped in the final summary:
 
-- The issue is **blocked by** another issue that is still open (GitHub "Blocked by" relationship): `gh api repos/{owner}/{repo}/issues/<number>/dependencies/blocked_by --jq '[.[] | select(.state == "open") | .number]'` returns a non-empty list. Name the blocking issues in the summary.
-- The last comment on the issue is from Claude (a question was asked or a refinement was posted) and the user has not replied since. Claude posts as the user's account, so Claude comments start with the prefix `🤖 Claude:`; treat comments starting with it as Claude's.
+- `skip: blocked by #A,#B`: the issue is **blocked by** another issue that is still open (GitHub "Blocked by" relationship). Name the blocking issues in the summary.
+- `skip: waiting for user`: the last comment on the issue is from Claude (a question was asked or a refinement was posted) and the user has not replied since. Claude posts as the user's account, so Claude comments start with the prefix `🤖 Claude:`; treat comments starting with it as Claude's.
+- `skip: waiting for user` also applies to an issue without comments whose body starts with `🤖 Claude:` and already has an `## Open questions`, `## Acceptance criteria` or `## Implementation plan` section: Claude created it already refined, and it waits for the user.
+- `work`: start a refining agent (section 2).
 
-If no issues remain, report that and stop.
+If no issue has the verdict `work`, report that and stop.
 
 ## 2. Start one agent per issue
 
@@ -26,7 +31,7 @@ Spawn one Agent per remaining issue, all in a single message so they run in para
 
 The agent's name (the Agent `description`) must start with the issue id: `#N refine <short title>`, e.g. `#124 refine REST security`.
 
-Prompt for each agent (fill in the issue number, title, body, comments, URL):
+Prompt for each agent (fill in the issue number, title, body, comments, URL from the script's block of the issue):
 
 > You are refining GitHub issue #N (<url>) of this repository. Read `CLAUDE.md` / `AGENTS.md`, `ARCHITECTURE.md` and, for engine work, `docs/bpmn-support.md` first.
 >
