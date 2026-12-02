@@ -18,7 +18,8 @@ import org.springframework.context.SmartLifecycle;
  * with a pool size of <code>0</code> no worker is started and tasks are only scheduled.
  * Each worker repeatedly takes the next due task from the {@link TaskPersistence}, executes it with the
  * {@link TaskImplementation} bean of the task's bean name and reports the outcome via
- * {@link TaskPersistence.TaskInfo#complete()} or {@link TaskPersistence.TaskInfo#fail(Exception)}.
+ * {@link TaskPersistence.TaskInfo#complete()} or, after {@link TaskImplementation#failed(Object, Exception)} handled
+ * the failure, {@link TaskPersistence.TaskInfo#fail(Exception)}; either removes the task, failed tasks are not retried.
  * The workers are interrupted and awaited when the application context stops.
  * All settings are bound from {@link TaskProperties}.
  * <p>
@@ -52,7 +53,7 @@ public class TaskService implements SmartLifecycle {
      * @throws IllegalArgumentException if there is no bean of that name or it is no {@link TaskImplementation}
      */
     public void trigger(final String beanName, final Object payload) {
-        this.schedule(beanName, payload, null);
+        this.schedule(beanName, payload, new Date());
     }
 
     /**
@@ -60,10 +61,14 @@ public class TaskService implements SmartLifecycle {
      *
      * @param beanName the bean name of the {@link TaskImplementation}
      * @param payload the payload, serialized by that implementation
-     * @param earliestExecution the earliest time to execute the task, <code>null</code> for immediately
-     * @throws IllegalArgumentException if there is no bean of that name or it is no {@link TaskImplementation}
+     * @param earliestExecution the earliest time to execute the task; a time in the past executes it right away
+     * @throws IllegalArgumentException if there is no bean of that name or it is no {@link TaskImplementation}, or if
+     *         the earliest execution is <code>null</code> (use {@link #trigger(String, Object)} for immediately)
      */
     public void schedule(final String beanName, final Object payload, final Date earliestExecution) {
+        if (earliestExecution == null) {
+            throw new IllegalArgumentException("No earliest execution given for task '" + beanName + "'.");
+        }
         final String serializedPayload = this.taskImplementation(beanName).serializePayloadObj(payload);
         this.persistence.persist(beanName, serializedPayload, earliestExecution);
     }
@@ -141,18 +146,39 @@ public class TaskService implements SmartLifecycle {
     }
 
     /**
-     * Executes the task and reports its outcome. Never throws: every exception of the task is logged as error and
-     * reported via {@link TaskPersistence.TaskInfo#fail(Exception)}, failures to report are logged.
+     * Executes the task and reports its outcome. Never throws: every exception of the task is logged as error, handed
+     * to {@link TaskImplementation#failed(Object, Exception)} and reported via
+     * {@link TaskPersistence.TaskInfo#fail(Exception)}; failures to handle or report are logged.
+     * A task whose implementation cannot be looked up is only logged and reported.
      */
     @SuppressWarnings({"checkstyle:IllegalCatch", "PMD.AvoidCatchingGenericException"})
     private void execute(final TaskPersistence.TaskInfo info) {
+        TaskImplementation<?> implementation = null;
         try {
             LoggerFactory.getLogger(this.getClass()).debug("Executing task {}.", info.beanName());
-            this.taskImplementation(info.beanName()).executeSerialized(info.payload());
+            implementation = this.taskImplementation(info.beanName());
+            implementation.executeSerialized(info.payload());
             this.report(info, null);
         } catch (final Exception e) {
             LoggerFactory.getLogger(this.getClass()).error("Task {} failed.", info.beanName(), e);
+            if (implementation != null) {
+                this.handleFailure(implementation, info, e);
+            }
             this.report(info, e);
+        }
+    }
+
+    /**
+     * Lets the task implementation handle the failure of its task. Never throws, failures are logged.
+     */
+    @SuppressWarnings({"checkstyle:IllegalCatch", "PMD.AvoidCatchingGenericException"})
+    private void handleFailure(final TaskImplementation<?> implementation, final TaskPersistence.TaskInfo info,
+            final Exception error) {
+        try {
+            implementation.failedSerialized(info.payload(), error);
+        } catch (final RuntimeException e) {
+            LoggerFactory.getLogger(this.getClass()).error("Failed to handle the failure of task {}.",
+                info.beanName(), e);
         }
     }
 

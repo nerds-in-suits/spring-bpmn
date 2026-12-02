@@ -1,7 +1,5 @@
 package de.nemeses.spring.tasks.jpa;
 
-import java.io.PrintWriter;
-import java.io.StringWriter;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Date;
@@ -13,15 +11,20 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import de.nemeses.spring.tasks.TaskPersistence;
+import jakarta.annotation.PostConstruct;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 
 /**
  * {@link TaskPersistence} backed by table {@code spring_tasks} ({@link TaskEntity}).
- * {@link #next()} claims up to {@code spring.tasks.jpa.max-results} of the oldest due pending tasks at once
- * (pessimistic lock, status {@code RUNNING}) and serves them from memory; while none is due it polls the database
- * every second. {@link TaskInfo#complete()} sets the status {@code COMPLETED}, {@link TaskInfo#fail(Exception)} sets
- * {@code FAILED} and stores the stack trace; failed tasks are not retried.
+ * On startup it registers itself as {@link TaskInstanceEntity} and takes that id, from a database sequence, as its
+ * instance id.
+ * {@link #next()} claims up to {@code spring.tasks.jpa.max-results} of the oldest due tasks at once (pessimistic lock,
+ * {@code running_on} set to the instance id) and serves them from memory; while none is due it polls the database
+ * every second.
+ * A task is due if its {@code execution} is not in the future and it is not claimed ({@code running_on} null); a task
+ * with {@code execution} null is never claimed.
+ * {@link TaskInfo#complete()} and {@link TaskInfo#fail(Exception)} delete the task; failed tasks are not retried.
  */
 public class JpaTaskPersistence implements TaskPersistence {
     private static final long POLL_INTERVAL_MILLIS = 1000L;
@@ -29,8 +32,10 @@ public class JpaTaskPersistence implements TaskPersistence {
     private final EntityManager entityManager;
     private final TransactionTemplate transactions;
     private final int maxResults;
-    /** Already claimed (RUNNING) tasks that are served without querying the database. */
+    /** Already claimed tasks that are served without querying the database. */
     private final Deque<TaskInfo> buffer;
+    /** Id of the {@link TaskInstanceEntity} of this persistence, the claim owner of its tasks. */
+    private volatile Long instance;
 
     JpaTaskPersistence(final EntityManager entityManager, final TransactionTemplate transactions,
             final int maxResults) {
@@ -38,6 +43,26 @@ public class JpaTaskPersistence implements TaskPersistence {
         this.transactions = transactions;
         this.maxResults = maxResults;
         this.buffer = new ArrayDeque<>(maxResults);
+    }
+
+    /**
+     * Registers this persistence as {@link TaskInstanceEntity} and keeps its id as instance id.
+     */
+    @PostConstruct
+    void register() {
+        this.instance = this.transactions.execute(_ -> {
+            final TaskInstanceEntity registered = new TaskInstanceEntity(new Date());
+            this.entityManager.persist(registered);
+            return registered.getId();
+        });
+        LoggerFactory.getLogger(this.getClass()).info("Claiming tasks as instance {}.", this.instance);
+    }
+
+    /**
+     * @return the instance id written to {@code running_on} of the claimed tasks.
+     */
+    Long instanceId() {
+        return this.instance;
     }
 
     @Override
@@ -73,33 +98,37 @@ public class JpaTaskPersistence implements TaskPersistence {
     }
 
     /**
-     * Claims up to the configured number of the oldest due pending tasks by marking them as running.
+     * Claims up to the configured number of the oldest due tasks by setting their {@code running_on} to the
+     * instance id.
      * @return the claimed tasks, empty if none is due.
      */
     private List<TaskInfo> claimNext() {
         final List<TaskEntity> due = this.entityManager
-                .createQuery("select t from TaskEntity t where t.status = :status"
-                        + " and (t.execution is null or t.execution <= :now)"
-                        + " order by t.execution asc nulls first, t.id asc", TaskEntity.class)
-                .setParameter("status", TaskEntity.Status.PENDING)
+                .createQuery("select t from TaskEntity t where t.runningOn is null"
+                        + " and t.execution is not null and t.execution <= :now"
+                        + " order by t.execution asc, t.id asc", TaskEntity.class)
                 .setParameter("now", new Date())
                 .setMaxResults(this.maxResults)
                 .setLockMode(LockModeType.PESSIMISTIC_WRITE)
                 .getResultList();
         final List<TaskInfo> claimed = new ArrayList<>(due.size());
         for (final TaskEntity entity : due) {
-            entity.setStatus(TaskEntity.Status.RUNNING);
+            entity.setRunningOn(this.instance);
             claimed.add(new JpaTaskInfo(entity.getId(), entity.getBeanName(), entity.getPayload(),
                     entity.getExecution()));
         }
         return claimed;
     }
 
-    private void finish(final Long id, final TaskEntity.Status status, final String error) {
+    /**
+     * Deletes a finished task.
+     */
+    private void remove(final Long id) {
         this.transactions.executeWithoutResult(_ -> {
             final TaskEntity entity = this.entityManager.find(TaskEntity.class, id);
-            entity.setStatus(status);
-            entity.setError(error);
+            if (entity != null) {
+                this.entityManager.remove(entity);
+            }
         });
     }
 
@@ -133,14 +162,12 @@ public class JpaTaskPersistence implements TaskPersistence {
 
         @Override
         public void complete() {
-            JpaTaskPersistence.this.finish(this.id, TaskEntity.Status.COMPLETED, null);
+            JpaTaskPersistence.this.remove(this.id);
         }
 
         @Override
         public void fail(final Exception error) {
-            final StringWriter trace = new StringWriter();
-            error.printStackTrace(new PrintWriter(trace));
-            JpaTaskPersistence.this.finish(this.id, TaskEntity.Status.FAILED, trace.toString());
+            JpaTaskPersistence.this.remove(this.id);
         }
     }
 }

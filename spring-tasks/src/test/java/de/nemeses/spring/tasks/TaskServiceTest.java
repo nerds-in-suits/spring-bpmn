@@ -1,7 +1,10 @@
 package de.nemeses.spring.tasks;
 
 import java.time.Duration;
+import java.util.Date;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,6 +31,9 @@ public class TaskServiceTest {
 
     @Autowired
     private TaskProperties properties;
+
+    @Autowired
+    private FailingTaskImplementation failing;
 
     @BeforeEach
     public void resetPersistence() {
@@ -69,8 +75,34 @@ public class TaskServiceTest {
     }
 
     @Test
+    public void testFailureHandledByImplementation() throws InterruptedException {
+        this.failing.failures().clear();
+        this.taskService.trigger("failingTaskImplementation", "handled");
+        Assertions.assertNotNull(this.persistence.awaitFinished(), "task executed");
+        Assertions.assertEquals(List.of("handled"), this.failing.failures(), "failure handed to the implementation");
+    }
+
+    @Test
+    public void testScheduleWithoutExecutionFails() {
+        Assertions.assertThrows(IllegalArgumentException.class,
+            () -> this.taskService.schedule("testTaskImplementation", TestPayload.generate(), null),
+            "missing execution rejected");
+        Assertions.assertTrue(this.persistence.persisted().isEmpty(), "nothing persisted");
+    }
+
+    @Test
+    public void testTriggerExecutesNow() {
+        final long before = System.currentTimeMillis();
+        this.taskService.trigger("testTaskImplementation", TestPayload.generate());
+        final Date execution = this.persistence.persisted().getFirst().earliestExecution();
+        Assertions.assertNotNull(execution, "execution set");
+        Assertions.assertTrue(execution.getTime() >= before && execution.getTime() <= System.currentTimeMillis(),
+            "executed now");
+    }
+
+    @Test
     public void testFailOnUnknownTask() throws InterruptedException {
-        this.persistence.persist("unknownTask", null, null);
+        this.persistence.persist("unknownTask", null, new Date());
         final RecordingTaskPersistence.RecordedTask task = this.persistence.awaitFinished();
         Assertions.assertNotNull(task, "task taken");
         Assertions.assertInstanceOf(IllegalArgumentException.class, task.error(), "unknown bean reported");
@@ -156,19 +188,30 @@ public class TaskServiceTest {
         }
 
         @Bean
-        TaskImplementation<String> failingTaskImplementation() {
+        FailingTaskImplementation failingTaskImplementation() {
             return new FailingTaskImplementation();
         }
     }
 
     /**
-     * Task that always fails with its payload as message.
+     * Task that always fails with its payload as message and records the payloads of its failures.
      */
     static class FailingTaskImplementation implements TaskImplementation<String> {
+
+        private final List<String> failures = new CopyOnWriteArrayList<>();
 
         @Override
         public void execute(final String payload) throws TaskException {
             throw new TaskException(payload);
+        }
+
+        @Override
+        public void failed(final String payload, final Exception error) {
+            this.failures.add(payload);
+        }
+
+        List<String> failures() {
+            return this.failures;
         }
 
         @Override

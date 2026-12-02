@@ -151,37 +151,38 @@ Package-private helpers are listed when they hold engine behaviour.
 - `PayloadException`: the payload cannot be serialized or deserialized.
 - `TaskConfiguration`: `@SpringBootConfiguration` that imports `TaskService` explicitly (no component scan) and enables `TaskProperties`.
 - `TaskException`: a task failed.
-- `TaskImplementation`: a task type, as a Spring bean referenced by its bean name.
-- `TaskPersistence`: stores tasks and hands due ones to the workers (`next()`, `TaskInfo.complete()`, `TaskInfo.fail()`).
+- `TaskImplementation`: a task type, as a Spring bean referenced by its bean name; `failed()` handles the failure of its task, which is not retried.
+- `TaskPersistence`: stores tasks and hands due ones to the workers (`next()`, `TaskInfo.complete()`, `TaskInfo.fail()`, both remove the task); a task without earliest execution is not executed.
 - `TaskProperties`: the `spring.tasks.*` settings.
 - `TaskService`: public entry (`trigger`, `schedule`); a `SmartLifecycle` running the worker pool; looks up the `TaskImplementation` beans by name in the bean factory when needed, so task beans may depend on it.
 
 ### `de.nemeses.spring.tasks.jms` (module `spring-tasks-jms`)
 
-- `JmsTaskPersistence`: sends tasks as text messages with the JMS 2.0 delivery delay; acknowledges on complete, redelivers on fail.
+- `JmsTaskPersistence`: sends tasks as text messages with the JMS 2.0 delivery delay; rejects tasks without earliest execution; acknowledges on complete and on fail.
 - `JmsTaskPersistenceAutoConfiguration`: registers it if JMS is on the classpath and there is a `ConnectionFactory` bean.
 - `JmsTaskProperties`: `spring.tasks.jms.*`.
 
 ### `de.nemeses.spring.tasks.jpa` (module `spring-tasks-jpa`)
 
-- `JpaTaskPersistence`: stores tasks in table `spring_tasks` and claims due ones in batches.
+- `JpaTaskPersistence`: stores tasks in table `spring_tasks`, claims due ones in batches under its instance id and deletes them when they complete or fail.
 - `JpaTaskPersistenceAutoConfiguration`: registers it if there is an `EntityManagerFactory` (runs after `HibernateJpaAutoConfiguration`) and adds the package of `TaskEntity` to the entity scan.
 - `JpaTaskProperties`: `spring.tasks.jpa.*`.
-- `TaskEntity`: table `spring_tasks`.
+- `TaskEntity`: table `spring_tasks`; `running_on` is the instance id of the claiming `JpaTaskPersistence`.
+- `TaskInstanceEntity`: table `spring_tasks_instance`, one row per started `JpaTaskPersistence`, whose id from sequence `spring_tasks_instance_seq` is its instance id.
 
 ## Flow of a task
 
 1. A caller invokes `TaskService.trigger(beanName, payload)` or `schedule(beanName, payload, earliestExecution)`.
 2. `TaskService` looks up the `TaskImplementation` by Spring bean name and serializes the payload.
 3. The active `TaskPersistence` stores or sends it.
-4. Each worker thread loops on `TaskPersistence.next()`, executes the task with its `TaskImplementation` and reports `TaskInfo.complete()` or, after logging the exception as error, `TaskInfo.fail(e)`.
+4. Each worker thread loops on `TaskPersistence.next()`, executes the task with its `TaskImplementation` and reports `TaskInfo.complete()` or, after logging the exception as error and calling `TaskImplementation.failed()`, `TaskInfo.fail(e)`.
 
 ## Flow of a process instance
 
 1. `ProcessEngineService.startProcess` creates the instance and triggers each start event (`Invoker.trigger`), which creates a `ProcessStep` and a `bpmnNodeTask` with the step id.
 2. The `bpmnNodeTask` bean `BpmnNodeExecutor` locks the instance, runs the node (`Invoker.execute`) and completes the step.
 3. For each sequence flow taken, the executor triggers the target node (`Invoker.trigger`), which creates its step and, unless the node waits, a `bpmnNodeTask`, all in the same transaction.
-4. A failing step rolls back, the executor records the failure on the step (shown by `GET /process-instances/{id}/steps`) and its task fails; `JmsTaskPersistence` redelivers it, `JpaTaskPersistence` marks it `FAILED` without retry.
+4. A failing step rolls back, the executor records the failure on the step (shown by `GET /process-instances/{id}/steps`) and its task fails and is removed without retry.
 
 ## Extension points
 
@@ -223,6 +224,6 @@ Bind them with one `@ConfigurationProperties` record per module and `@DefaultVal
 | `spring.bpmn.ui.refresh-interval` | `spring-bpmn-ui` | `10s` | `Duration` in which the detail page of a running process instance reloads its data; `0` disables the auto-refresh, negative values are rejected (`BpmnUiProperties`). |
 | `spring.tasks.error-backoff` | `spring-tasks` | `1s` | `Duration` a worker pauses after `TaskPersistence.next()` failed, to avoid a busy loop (`TaskProperties`). |
 | `spring.tasks.jms.queue` | `spring-tasks-jms` | `spring.tasks` | Name of the JMS queue tasks are sent to and received from (`JmsTaskProperties`). |
-| `spring.tasks.jpa.max-results` | `spring-tasks-jpa` | `20` | Maximum number of due tasks claimed (`RUNNING`) per database query and served from memory (`JpaTaskProperties`). |
+| `spring.tasks.jpa.max-results` | `spring-tasks-jpa` | `20` | Maximum number of due tasks claimed (`running_on`) per database query and served from memory (`JpaTaskProperties`). |
 | `spring.tasks.pool-size` | `spring-tasks` | `10` | Number of worker threads `TaskService` starts; `0` starts none (tasks are only scheduled), negative values are rejected (`TaskProperties`). |
 | `spring.tasks.shutdown-timeout` | `spring-tasks` | `30s` | Maximum `Duration` `TaskService` waits for the interrupted workers when the context stops (`TaskProperties`). |

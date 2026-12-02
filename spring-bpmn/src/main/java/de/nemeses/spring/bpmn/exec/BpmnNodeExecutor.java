@@ -36,7 +36,7 @@ import de.nemeses.spring.tasks.TaskException;
  * completing its step, storing changed variables and triggering the target nodes of the flows taken
  * ({@link Invoker#trigger}) all happen in that transaction; a {@link ProcessEngineException} or
  * {@link RuntimeException} rolls all of it back, is recorded on the step ({@link ProcessStep#errorMessage()}) and fails
- * the task as a {@link TaskException}; whether it is retried depends on the task backend. The supported node
+ * the task as a {@link TaskException}; the failed task is removed and not retried. The supported node
  * types are listed at {@link #executeNode} and in {@code docs/bpmn-support.md}.
  * <p>
  * While a step is executed ({@link #executeNode}, {@link #completeUserTask}), the SLF4J {@link MDC} holds the id of its

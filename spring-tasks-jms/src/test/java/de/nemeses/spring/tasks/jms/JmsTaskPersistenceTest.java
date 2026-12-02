@@ -54,12 +54,19 @@ class JmsTaskPersistenceTest {
 
     @Test
     void testPersistAndNext() throws Exception {
-        this.persistence.persist("bean", "{\"a\":1}", null);
+        final Date now = new Date();
+        this.persistence.persist("bean", "{\"a\":1}", now);
         final TaskPersistence.TaskInfo info = this.persistence.next();
         Assertions.assertEquals("bean", info.beanName());
         Assertions.assertEquals("{\"a\":1}", info.payload());
-        Assertions.assertNull(info.earliestExecution());
+        Assertions.assertEquals(now, info.earliestExecution());
         info.complete();
+    }
+
+    @Test
+    void testPersistWithoutExecutionRejected() {
+        Assertions.assertThrows(UnsupportedOperationException.class,
+            () -> this.persistence.persist("bean", "p", null));
     }
 
     @Test
@@ -73,18 +80,19 @@ class JmsTaskPersistenceTest {
     }
 
     @Test
-    void testFailRedelivers() throws Exception {
-        this.persistence.persist("bean", "p", null);
+    void testFailRemovesTask() throws Exception {
+        this.persistence.persist("failed", "1", new Date());
+        this.persistence.persist("second", "2", new Date());
         this.persistence.next().fail(new IllegalStateException("boom"));
-        final TaskPersistence.TaskInfo again = this.persistence.next();
-        Assertions.assertEquals("p", again.payload());
-        again.complete();
+        final TaskPersistence.TaskInfo second = this.persistence.next();
+        Assertions.assertEquals("second", second.beanName());
+        second.complete();
     }
 
     @Test
     void testCompleteRemovesTask() throws Exception {
-        this.persistence.persist("first", "1", null);
-        this.persistence.persist("second", "2", null);
+        this.persistence.persist("first", "1", new Date());
+        this.persistence.persist("second", "2", new Date());
         this.persistence.next().complete();
         final TaskPersistence.TaskInfo second = this.persistence.next();
         Assertions.assertEquals("second", second.beanName());
@@ -93,7 +101,7 @@ class JmsTaskPersistenceTest {
 
     @Test
     void testNextBlocksUntilInterrupted() throws Exception {
-        this.persistence.persist("warmup", "", null);
+        this.persistence.persist("warmup", "", new Date());
         this.persistence.next().complete();
         final CompletableFuture<Boolean> interrupted = new CompletableFuture<>();
         final Thread thread = new Thread(() -> {
