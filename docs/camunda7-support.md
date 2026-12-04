@@ -70,3 +70,27 @@ The module only translates between the API and the engine; gaps of the engine ar
 - User: not supported.
 - Variable Instance: not supported.
 - Version: `GET /version` answers `7.24.0` (`EngineAdapter`).
+
+## Process definitions
+
+How process definitions written for Camunda 7 run on the engine (`Camunda7BpmnPreProcessor`), one bullet per topic, sorted alphabetically.
+Which BPMN elements are executed is in [`bpmn-support.md`](bpmn-support.md).
+Extensions (`camunda:*`) not listed here are ignored.
+
+- Async continuations, job priorities and retries: ignored; every step runs in a transaction of its own and is not retried.
+- Call activities: `camunda:in` and `camunda:out` with `source` and `target` are supported, and `variables="all"` as the single mapping of both directions.
+  Any other `variables="all"` and `sourceExpression` fail the step that takes the flow to the call activity.
+  An expression as `calledElement` makes the document invalid.
+  Business keys, `camunda:calledElementBinding` (the latest version is called), tenants, local variables and variable mapping delegates are ignored.
+- Execution listeners and task listeners: ignored.
+- Expressions: `${...}` and `#{...}` are evaluated as SpEL, not as JUEL.
+  `empty`, method calls, beans and `execution` are not supported, and dividing integers yields an integer.
+- Input and output parameters (`camunda:inputOutput`): ignored.
+- Multi-instance loops: `camunda:collection` with a variable name, `camunda:elementVariable` and the `nrOf...` variables in the completion condition are supported.
+  Any other expression as `camunda:collection` fails the step that takes the flow to the activity.
+- Processes: registered under their `id`, not their `name`, so the id is the key as in Camunda.
+  `isExecutable`, version tags, history time to live and candidate starters are ignored.
+- Script tasks: SpEL only; other script languages, `camunda:resource` and `camunda:resultVariable` are not supported.
+- Service tasks: `camunda:delegateExpression` with a bean name is supported; the bean must implement `BpmnNodeImplementation`, not `JavaDelegate`.
+  `camunda:class`, `camunda:expression`, `camunda:type` (external tasks), connectors and other delegate expressions fail when the task is executed; field injection is ignored.
+- User tasks: assignees, candidates, forms, due dates and priorities are ignored.
