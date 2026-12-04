@@ -259,8 +259,10 @@ class MultiInstanceLoop<T extends FlowNode> implements Invoker<T> {
             throws ProcessEngineException, NoSuchProcessStepException, NoSuchProcessInstanceException {
         final ProcessStep step = execution.step();
         final int index = step.loopCounter();
+        // copied first: the instance may be a managed entity, which shows the variables stored by the delegate
+        final Map<String, Object> before = new LinkedHashMap<>(loop.instance().variables());
         final Map<String, Object> stored = this.runDelegate(loop, node, execution);
-        final Map<String, Object> variables = this.withoutLocals(loop, step, stored);
+        final Map<String, Object> variables = this.withoutLocals(loop, step, before, stored);
 
         final int count = activityStep.loopCounter();
         // read after locking: the instance steps completed by other executions of this loop are seen
@@ -316,8 +318,7 @@ class MultiInstanceLoop<T extends FlowNode> implements Invoker<T> {
      * @return the process variables after an instance, without its local data items, with its output collected
      */
     private Map<String, Object> withoutLocals(final Loop loop, final ProcessStep step,
-            final Map<String, Object> stored) {
-        final Map<String, Object> before = loop.instance().variables();
+            final Map<String, Object> before, final Map<String, Object> stored) {
         final String inputName = MultiInstanceLoop.name(loop.characteristics().getInputDataItem());
         final String outputName = MultiInstanceLoop.name(loop.characteristics().getOutputDataItem());
         final Map<String, Object> variables = new LinkedHashMap<>(stored);
@@ -421,7 +422,7 @@ class MultiInstanceLoop<T extends FlowNode> implements Invoker<T> {
     /**
      * What one execution needs to know about the loop.
      *
-     * @param instance the (locked) process instance, with its variables before the step
+     * @param instance the (locked) process instance
      * @param activity the activity
      * @param characteristics its loop characteristics
      * @param outgoing its outgoing flows
