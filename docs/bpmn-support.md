@@ -42,7 +42,8 @@ Do not invent Camunda-like APIs to fill a gap.
   When the child ends, the call step runs, passes the variables back, completes and takes its outgoing flows like any activity.
   Without mapping, all variables are copied in and merged back; any `spring:in`/`spring:out` extension element (`source`, `target`) makes both directions explicit.
   A missing or unknown `calledElement` or an invalid mapping fails the step that takes the flow to the call activity.
-  A child that fails or never ends leaves the parent waiting, and ending a parent does not end its children (#92).
+  A technical failure stays in the child: the parent keeps waiting, and the REST API and the UI show the failure on its call step.
+  Ending a parent does not end its children (#118).
   Loop characteristics fail (#59).
 - `endEvent`: at the top level it ends the instance once no step of the instance is pending; inside a sub-process it only completes its step.
   With `terminateEventDefinition` it first completes all pending steps of the instance, or of the sub-process it is in.

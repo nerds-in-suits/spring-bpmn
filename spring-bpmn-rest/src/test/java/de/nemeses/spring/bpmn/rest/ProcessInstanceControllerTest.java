@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.awaitility.Awaitility;
@@ -320,6 +321,75 @@ class ProcessInstanceControllerTest {
                                 Matchers.startsWith("Service task 'fail' has no attribute"))))
                 .andExpect(MockMvcResultMatchers.jsonPath("$[1].errorStackTrace")
                         .value(Matchers.containsString(ProcessEngineException.class.getName() + ": Service task 'fail'")));
+    }
+
+    /**
+     * The failure of a called instance is shown on the call steps of its parent and grandparent until it recovers.
+     */
+    @Test
+    void testStepsWithFailedChildAndGrandchild() throws Exception {
+        final String grandchild = this.processes.register("grandchild", id -> TestProcesses.document(id,
+                "<startEvent id=\"start\"/><userTask id=\"first\"/><userTask id=\"second\"/><endEvent id=\"end\"/>"
+                + "<sequenceFlow id=\"f1\" sourceRef=\"start\" targetRef=\"first\"/>"
+                + "<sequenceFlow id=\"f2\" sourceRef=\"first\" targetRef=\"second\"/>"
+                + "<sequenceFlow id=\"f3\" sourceRef=\"second\" targetRef=\"end\"/>"));
+        final String child = this.processes.register("child",
+                id -> ProcessInstanceControllerTest.calling(id, grandchild));
+        final String parent = this.processes.register("parent",
+                id -> ProcessInstanceControllerTest.calling(id, child));
+        final UUID parentId = this.engine.startProcess(parent, Map.of()).id();
+        final UUID childId = this.childOf(parentId);
+        final UUID grandchildId = this.childOf(childId);
+        final ProcessStep first = this.processes.userTasks(grandchildId, 1).getFirst();
+        this.assertCallStep(parentId, childId, false);
+        this.assertCallStep(childId, grandchildId, false);
+
+        this.steps.fail(first.id(), new Date(), "failed", "stack trace");
+        this.assertCallStep(parentId, childId, true);
+        this.assertCallStep(childId, grandchildId, true);
+
+        // the completed step keeps its error, but the instance has recovered and is still running
+        this.engine.completeUserTask(first.id(), Map.of());
+        Awaitility.await().atMost(Duration.ofSeconds(20)).until(() -> this.steps.pending(grandchildId, "second").size(),
+                size -> size == 1);
+        this.assertCallStep(parentId, childId, false);
+        this.assertCallStep(childId, grandchildId, false);
+    }
+
+    /**
+     * @param name the process id
+     * @param called the name of the process to call
+     * @return a process that calls another one in the call activity {@code call}
+     */
+    private static String calling(final String name, final String called) {
+        return TestProcesses.document(name,
+                "<startEvent id=\"start\"/><callActivity id=\"call\" calledElement=\"" + called + "\"/>"
+                + "<endEvent id=\"end\"/>"
+                + "<sequenceFlow id=\"f1\" sourceRef=\"start\" targetRef=\"call\"/>"
+                + "<sequenceFlow id=\"f2\" sourceRef=\"call\" targetRef=\"end\"/>");
+    }
+
+    /**
+     * Waits until an instance has reached its call activity {@code call}.
+     */
+    private UUID childOf(final UUID parentId) {
+        return Awaitility.await().atMost(Duration.ofSeconds(20))
+                .until(() -> this.steps.pending(parentId, "call").stream().findFirst()
+                        .flatMap(step -> this.instances.retrieveChild(step.id())), Optional::isPresent)
+                .orElseThrow().id();
+    }
+
+    private void assertCallStep(final UUID instanceId, final UUID childId, final boolean failed) throws Exception {
+        this.mvc.perform(MockMvcRequestBuilders.get(BASE + "/" + instanceId + STEPS))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(MockMvcResultMatchers.jsonPath("$[0].nodeId").value("start"))
+                .andExpect(MockMvcResultMatchers.jsonPath("$[0].childInstanceId").doesNotExist())
+                .andExpect(MockMvcResultMatchers.jsonPath("$[0].childFailed").value(false))
+                .andExpect(MockMvcResultMatchers.jsonPath("$[1].nodeId").value("call"))
+                .andExpect(MockMvcResultMatchers.jsonPath("$[1].state").value("running"))
+                .andExpect(MockMvcResultMatchers.jsonPath("$[1].errorDate").doesNotExist())
+                .andExpect(MockMvcResultMatchers.jsonPath("$[1].childInstanceId").value(childId.toString()))
+                .andExpect(MockMvcResultMatchers.jsonPath("$[1].childFailed").value(failed));
     }
 
     @Test

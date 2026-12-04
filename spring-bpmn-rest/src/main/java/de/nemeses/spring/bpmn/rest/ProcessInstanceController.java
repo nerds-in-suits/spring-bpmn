@@ -3,7 +3,6 @@ package de.nemeses.spring.bpmn.rest;
 import java.net.URI;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
@@ -26,8 +25,6 @@ import de.nemeses.spring.bpmn.repository.ProcessInstance;
 import de.nemeses.spring.bpmn.repository.ProcessInstancePage;
 import de.nemeses.spring.bpmn.repository.ProcessInstanceRepository;
 import de.nemeses.spring.bpmn.repository.ProcessInstanceSort;
-import de.nemeses.spring.bpmn.repository.ProcessStep;
-import de.nemeses.spring.bpmn.repository.ProcessStepRepository;
 
 /**
  * Process instances and their steps:
@@ -45,7 +42,8 @@ import de.nemeses.spring.bpmn.repository.ProcessStepRepository;
  * <li>{@code GET /process-instances/{id}/steps?state=running|finished&type=&sort=startDate|endDate|type&direction=}:
  * the steps of an instance, optionally of one state and node type (the BPMN element, e.g. {@code userTask}), filtered
  * and sorted in memory by start date (default), end date (running steps last in ascending order) or type, ties by
- * start date.</li>
+ * start date; a {@code callActivity} step has the id of its child instance and whether that has failed (see
+ * {@link ProcessStepReader}).</li>
  * </ul>
  * Instances are neither deleted nor cancelled (#118); their variables are changed through
  * {@link ProcessVariableController}.
@@ -59,20 +57,17 @@ class ProcessInstanceController {
 
     private final ProcessEngineService engine;
     private final ProcessInstanceRepository instances;
-    private final ProcessStepRepository steps;
-    private final ProcessNodes nodes;
+    private final ProcessStepReader steps;
     private final BpmnRestProperties properties;
 
     ProcessInstanceController(
             final ProcessEngineService engine,
             final ProcessInstanceRepository instances,
-            final ProcessStepRepository steps,
-            final ProcessNodes nodes,
+            final ProcessStepReader steps,
             final BpmnRestProperties properties) {
         this.engine = engine;
         this.instances = instances;
         this.steps = steps;
-        this.nodes = nodes;
         this.properties = properties;
     }
 
@@ -140,10 +135,7 @@ class ProcessInstanceController {
         final Comparator<ProcessStepDto> order = ProcessInstanceController.stepOrder(sort);
         final boolean ascending = State.ascending(direction);
         final ProcessInstance instance = this.instances.retrieve(id);
-        final Map<String, ProcessNodes.Node> model = this.nodes.nodes(instance.processDefinition());
-        final List<ProcessStep> all = this.steps.steps(id);
-        return all.stream()
-                .map(step -> ProcessStepDto.from(step, model.get(step.nodeId())))
+        return this.steps.read(instance).stream()
                 .filter(step -> filter == null || filter.value().equals(step.state()))
                 .filter(step -> type == null || type.equals(step.type()))
                 .sorted(ascending ? order : order.reversed())
