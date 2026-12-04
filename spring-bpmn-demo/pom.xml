@@ -35,6 +35,10 @@
         </dependency>
         <dependency>
             <groupId>de.nemeses.spring</groupId>
+            <artifactId>spring-bpmn-camunda7</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>de.nemeses.spring</groupId>
             <artifactId>spring-bpmn-ui</artifactId>
         </dependency>
         <dependency>
