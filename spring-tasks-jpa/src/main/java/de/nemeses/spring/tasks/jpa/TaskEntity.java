@@ -16,6 +16,7 @@ import jakarta.persistence.Table;
  * the id of the {@link TaskInstanceEntity} that claimed it and is null while it is not claimed.
  * {@code waiting_for} holds the name of the event a task waits for, null for tasks that do not wait; a waiting task is
  * stored with {@code execution} null, which delivering the event sets to the current date.
+ * {@code task_key} holds the key by which unclaimed tasks can be removed, null for tasks without key.
  * Completed and failed tasks are deleted.
  */
 @Entity
@@ -41,15 +42,20 @@ public class TaskEntity {
     @Column(name = "waiting_for")
     private String waitingFor;
 
+    @Column(name = "task_key")
+    private String taskKey;
+
     TaskEntity() {
         // JPA
     }
 
-    TaskEntity(final String beanName, final String payload, final Date execution, final String waitingFor) {
+    TaskEntity(final String beanName, final String payload, final Date execution, final String waitingFor,
+            final String taskKey) {
         this.beanName = beanName;
         this.payload = payload;
         this.execution = execution;
         this.waitingFor = waitingFor;
+        this.taskKey = taskKey;
     }
 
     Long getId() {

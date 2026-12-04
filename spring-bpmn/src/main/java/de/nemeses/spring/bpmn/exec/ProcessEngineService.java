@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -14,7 +15,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import de.nemeses.spring.bpmn.ProcessDefinitionRegistrar;
 import de.nemeses.spring.bpmn.model.bpmn20.Definitions;
-import de.nemeses.spring.bpmn.model.bpmn20.FlowNode;
 import de.nemeses.spring.bpmn.model.bpmn20.Process;
 import de.nemeses.spring.bpmn.model.bpmn20.RootElement;
 import de.nemeses.spring.bpmn.model.bpmn20.StartEvent;
@@ -33,9 +33,11 @@ import jakarta.xml.bind.JAXBElement;
  * Core service of the process engine: starts process instances, lists and completes their open user tasks and
  * updates their variables.
  * <p>
- * Starting an instance creates it and triggers each start event of the process ({@link Invoker#trigger}, which
- * creates a {@link ProcessStep} and a {@code bpmnNodeTask} for it), in one transaction. Failures (unknown definition,
- * parse error, no matching process, no start event) throw {@link ProcessEngineException} and roll back.
+ * Starting an instance creates it and triggers each start event of the process without event definition
+ * ({@link Invoker#trigger}, which creates a {@link ProcessStep} and a {@code bpmnNodeTask} for it), in one transaction.
+ * A start event with event definition is started by its trigger ({@link #startProcessAt}). Failures (unknown
+ * definition, parse error, no matching process, no such start event) throw {@link ProcessEngineException} and roll
+ * back.
  * <p>
  * An open user task is a pending step at a {@code userTask} node ({@link #openUserTasks}); it is identified by the id
  * of its step and completed with {@link #completeUserTask}.
@@ -46,6 +48,7 @@ import jakarta.xml.bind.JAXBElement;
  * task is completed, because the invoker of {@code callActivity} depends on this service.
  */
 @Component
+@SuppressWarnings("PMD.CouplingBetweenObjects") // BPMN model, repositories, invokers, executor
 public class ProcessEngineService {
 
     private final ProcessDefinitionService definitions;
@@ -85,14 +88,14 @@ public class ProcessEngineService {
     }
 
     /**
-     * Persists a new instance of the given definition and triggers each start event of the BPMN process whose name
-     * (or id, if it has no name) equals the definition name.
+     * Persists a new instance of the given definition and triggers each start event without event definition of the
+     * BPMN process whose name (or id, if it has no name) equals the definition name.
      *
      * @param definition the definition version to start
      * @param variables the initial process variables; {@code null} means none
      * @return the created instance
      * @throws ProcessEngineException if the BPMN document cannot be parsed, does not contain the process or the
-     *             process has no start event
+     *             process has no start event without event definition
      */
     @Transactional(rollbackFor = ProcessEngineException.class)
     public ProcessInstance startProcess(final ProcessDefinition definition, final Map<String, Object> variables)
@@ -109,21 +112,56 @@ public class ProcessEngineService {
      * @param parentStep the call activity step of the parent instance that waits for the new instance, or {@code null}
      * @return the created instance
      * @throws ProcessEngineException if the BPMN document cannot be parsed, does not contain the process or the
-     *             process has no start event
+     *             process has no start event without event definition
      */
     public ProcessInstance startProcess(final ProcessDefinition definition, final Map<String, Object> variables,
             final ProcessStep parentStep) throws ProcessEngineException {
+        return this.start(definition, EventDefinitions::isNone, "start event without event definition", variables,
+                parentStep);
+    }
+
+    /**
+     * Starts an instance of the given definition from one start event only, e.g. a timer start event whose time has
+     * come.
+     *
+     * @param definition the definition version to start
+     * @param startEventId the id of a start event at the top level of the process, with or without event definition
+     * @param variables the initial process variables; {@code null} means none
+     * @return the created instance
+     * @throws ProcessEngineException if the BPMN document cannot be parsed, does not contain the process or the
+     *             process has no such start event
+     */
+    @Transactional(rollbackFor = ProcessEngineException.class)
+    public ProcessInstance startProcessAt(final ProcessDefinition definition, final String startEventId,
+            final Map<String, Object> variables) throws ProcessEngineException {
+        return this.start(definition, event -> startEventId.equals(event.getId()),
+                "start event '" + startEventId + "'", variables, null);
+    }
+
+    /**
+     * Persists a new instance and triggers the start events matching the filter, which is described for the message
+     * if there is none.
+     */
+    private ProcessInstance start(final ProcessDefinition definition, final Predicate<StartEvent> filter,
+            final String description, final Map<String, Object> variables, final ProcessStep parentStep)
+            throws ProcessEngineException {
         final Definitions document = this.models.document(definition);
         final Process process = ProcessEngineService.process(document, definition);
-        final Collection<FlowNode> startNodes = ProcessEngineService.startNodes(process, definition);
+        final Collection<StartEvent> startEvents = EventDefinitions.startEvents(process.getFlowElement()).stream()
+                .filter(filter)
+                .toList();
+        if (startEvents.isEmpty()) {
+            throw new ProcessEngineException("Process definition '" + definition.name() + "' has no " + description
+                    + ".");
+        }
         final ProcessInstance instance = this.instances.create(definition, variables == null ? Map.of() : variables,
                 parentStep);
         final InvokerRegistry registry = this.invokers.getObject();
-        for (final FlowNode startNode : startNodes) {
-            registry.trigger(instance.id(), process, document.getExpressionLanguage(), startNode, null, null);
+        for (final StartEvent startEvent : startEvents) {
+            registry.trigger(instance.id(), process, document.getExpressionLanguage(), startEvent, null, null);
         }
-        LoggerFactory.getLogger(this.getClass()).info("Started process instance {} of {} at start nodes {}",
-                instance.id(), definition.name(), startNodes.stream().map(FlowNode::getId).toList());
+        LoggerFactory.getLogger(this.getClass()).info("Started process instance {} of {} at start events {}",
+                instance.id(), definition.name(), startEvents.stream().map(StartEvent::getId).toList());
         return instance;
     }
 
@@ -247,19 +285,6 @@ public class ProcessEngineService {
         return updated;
     }
 
-    private static Collection<FlowNode> startNodes(final Process process, final ProcessDefinition definition)
-            throws ProcessEngineException {
-        final Collection<FlowNode> startNodes = process.getFlowElement().stream()
-                .map(JAXBElement::getValue)
-                .filter(StartEvent.class::isInstance)
-                .map(FlowNode.class::cast)
-                .toList();
-        if (startNodes.isEmpty()) {
-            throw new ProcessEngineException("Process definition '" + definition.name() + "' has no start event.");
-        }
-        return startNodes;
-    }
-
     /**
      * Selects the process whose name (or id, if it has no name) equals the definition name.
      *
@@ -268,7 +293,7 @@ public class ProcessEngineService {
      * @return the process
      * @throws ProcessEngineException if the document does not contain the process
      */
-    static Process process(final Definitions document, final ProcessDefinition definition)
+    public static Process process(final Definitions document, final ProcessDefinition definition)
             throws ProcessEngineException {
         for (final JAXBElement<? extends RootElement> element : document.getRootElement()) {
             if (element.getValue() instanceof final Process process

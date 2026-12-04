@@ -75,6 +75,26 @@ class JpaTaskPersistenceTest {
     }
 
     @Test
+    void testRemoveDeletesUnclaimedTasksOfKey() {
+        this.persistence.persist("keyed", null, new Date(), "key");
+        final TaskInfo claimed = this.next();
+        final Date future = new Date(System.currentTimeMillis() + 3_600_000L);
+        this.persistence.persist("keyed", null, future, "key");
+        this.persistence.persist("keyed", null, future, "key");
+        this.persistence.persist("keyed", null, future, "otherKey");
+        this.persistence.persist("keyed", null, future);
+        this.persistence.persist("other", null, future, "key");
+
+        Assertions.assertEquals(2, this.persistence.remove("keyed", "key"));
+
+        Assertions.assertEquals(3, this.count("keyed"));
+        Assertions.assertEquals(1, this.count("other"));
+        Assertions.assertEquals(0, this.persistence.remove("keyed", "key"));
+        claimed.complete();
+        Assertions.assertEquals(2, this.count("keyed"));
+    }
+
+    @Test
     void testFailDeletes() {
         this.persistence.persist("failed", null, new Date());
 

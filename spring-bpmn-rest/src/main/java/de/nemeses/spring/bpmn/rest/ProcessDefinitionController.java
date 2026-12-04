@@ -4,7 +4,6 @@ import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Date;
 import java.util.List;
 import java.util.Map;
 
@@ -21,6 +20,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import de.nemeses.spring.bpmn.BpmnParseException;
 import de.nemeses.spring.bpmn.BpmnParser;
+import de.nemeses.spring.bpmn.ProcessDefinitionDeployer;
 import de.nemeses.spring.bpmn.ProcessDefinitionRegistrar;
 import de.nemeses.spring.bpmn.model.bpmn20.Definitions;
 import de.nemeses.spring.bpmn.model.bpmn20.Process;
@@ -54,16 +54,19 @@ class ProcessDefinitionController {
     private final ProcessDefinitionService definitions;
     private final ProcessInstanceRepository instances;
     private final BpmnParser parser;
+    private final ProcessDefinitionDeployer deployer;
     private final BpmnRestProperties properties;
 
     ProcessDefinitionController(
             final ProcessDefinitionService definitions,
             final ProcessInstanceRepository instances,
             final BpmnParser parser,
+            final ProcessDefinitionDeployer deployer,
             final BpmnRestProperties properties) {
         this.definitions = definitions;
         this.instances = instances;
         this.parser = parser;
+        this.deployer = deployer;
         this.properties = properties;
     }
 
@@ -110,7 +113,10 @@ class ProcessDefinitionController {
         for (final JAXBElement<? extends RootElement> element : document.getRootElement()) {
             if (element.getValue() instanceof final Process process) {
                 final String name = ProcessDefinitionRegistrar.processName(process);
-                final boolean registered = this.register(name, xml);
+                final boolean registered = this.deployer.deploy(name, xml).isPresent();
+                if (registered) {
+                    LoggerFactory.getLogger(this.getClass()).info("Deployed process definition {}", name);
+                }
                 deployed.add(DeployedProcessDefinitionDto.from(this.definitions.retrieveLatest(name), registered));
             }
         }
@@ -118,38 +124,5 @@ class ProcessDefinitionController {
             throw new BpmnParseException("The BPMN document contains no process.", null);
         }
         return deployed;
-    }
-
-    /**
-     * @return {@code true} if a new version was registered, {@code false} if the latest version is unchanged
-     */
-    private boolean register(final String name, final String xml) {
-        final ProcessDefinition definition = new DeployedDefinition(name, xml);
-        try {
-            if (this.definitions.retrieveLatest(name).md5Hash().equals(definition.md5Hash())) {
-                return false;
-            }
-        } catch (final NoSuchProcessDefinitionException e) {
-            LoggerFactory.getLogger(this.getClass()).debug("Process definition {} is new", name);
-        }
-        this.definitions.register(definition);
-        LoggerFactory.getLogger(this.getClass()).info("Deployed process definition {}", name);
-        return true;
-    }
-
-    /**
-     * A deployed process; the repository sets its creation date.
-     *
-     * @param name the process definition name
-     * @param bpmnXml the whole BPMN document
-     */
-    private record DeployedDefinition(
-            String name,
-            String bpmnXml) implements ProcessDefinition {
-
-        @Override
-        public Date createdDate() {
-            return null;
-        }
     }
 }

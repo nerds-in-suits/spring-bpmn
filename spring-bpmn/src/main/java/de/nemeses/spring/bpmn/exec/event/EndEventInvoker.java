@@ -3,16 +3,23 @@ package de.nemeses.spring.bpmn.exec.event;
 import java.util.Collection;
 import java.util.Date;
 import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import de.nemeses.spring.bpmn.exec.BpmnNodeExecutor;
+import de.nemeses.spring.bpmn.exec.EventDefinitions;
 import de.nemeses.spring.bpmn.exec.Invoker;
 import de.nemeses.spring.bpmn.exec.NodeExecution;
+import de.nemeses.spring.bpmn.exec.ProcessDefinitionModelCache;
 import de.nemeses.spring.bpmn.exec.ProcessEngineException;
 import de.nemeses.spring.bpmn.model.bpmn20.EndEvent;
+import de.nemeses.spring.bpmn.model.bpmn20.EventDefinition;
 import de.nemeses.spring.bpmn.model.bpmn20.SequenceFlow;
+import de.nemeses.spring.bpmn.model.bpmn20.TerminateEventDefinition;
 import de.nemeses.spring.bpmn.repository.NoSuchProcessInstanceException;
 import de.nemeses.spring.bpmn.repository.ProcessInstance;
 import de.nemeses.spring.bpmn.repository.ProcessInstanceRepository;
@@ -21,23 +28,32 @@ import de.nemeses.spring.bpmn.repository.ProcessStepRepository;
 import de.nemeses.spring.tasks.TaskService;
 
 /**
- * Executes an {@code endEvent} without event definition: completes the step and, at the top level of the process,
+ * Executes an {@code endEvent} without event definition or with a {@code terminateEventDefinition}.
+ * <p>
+ * Without event definition it completes the step and, at the top level of the process,
  * ends the instance (sets its end date) if no other step of it is pending. If the ended instance was started by a
  * {@code callActivity}, triggers a {@code bpmnNodeTask} for the waiting call activity step of the parent instance; the
  * step runs in its own task, which locks the parent instance. Inside a sub-process the end event only completes its
  * step.
+ * <p>
+ * A terminate end event first completes all pending steps of its scope, including those of nested sub-processes and
+ * multi-instance activities, so at the top level it always ends the instance, and inside a sub-process only that
+ * sub-process, which then takes its outgoing flows. The tasks of the completed steps are skipped by the
+ * {@link BpmnNodeExecutor}. All other event definitions fail the step.
  */
 @Component
 class EndEventInvoker implements Invoker<EndEvent> {
 
     private final ProcessInstanceRepository instances;
     private final ProcessStepRepository steps;
+    private final ProcessDefinitionModelCache models;
     private final TaskService taskService;
 
     EndEventInvoker(final ProcessInstanceRepository instances, final ProcessStepRepository steps,
-            final TaskService taskService) {
+            final ProcessDefinitionModelCache models, final TaskService taskService) {
         this.instances = instances;
         this.steps = steps;
+        this.models = models;
         this.taskService = taskService;
     }
 
@@ -49,15 +65,38 @@ class EndEventInvoker implements Invoker<EndEvent> {
     @Override
     public Collection<SequenceFlow> execute(final EndEvent node, final NodeExecution execution)
             throws ProcessEngineException {
-        if (!node.getEventDefinition().isEmpty() || !node.getEventDefinitionRef().isEmpty()) {
-            throw new ProcessEngineException("End event '" + node.getId()
-                    + "' has an event definition, which is not supported yet.");
+        final Collection<EventDefinition> definitions = EventDefinitions.definitions(node,
+                this.models.document(execution.instance().processDefinition()));
+        for (final EventDefinition definition : definitions) {
+            if (!(definition instanceof TerminateEventDefinition)) {
+                throw new ProcessEngineException("End event '" + node.getId() + "' has a "
+                        + definition.getClass().getSimpleName() + ", which is not supported yet.");
+            }
         }
-        execution.complete();
+        if (definitions.isEmpty()) {
+            execution.complete();
+        } else {
+            execution.complete(EndEventInvoker.inScope(this.steps.steps(execution.instance().id()),
+                    execution.step().parentStepId())
+                    .filter(step -> step.endDate() == null)
+                    .map(ProcessStep::id)
+                    .toList());
+        }
         if (execution.step().parentStepId() == null) {
             this.end(execution.instance(), node);
         }
         return List.of();
+    }
+
+    /**
+     * @param steps all steps of the instance
+     * @param scope the step of a sub-process, {@code null} for the top level
+     * @return the steps in that scope, each followed by the steps in its own scope
+     */
+    private static Stream<ProcessStep> inScope(final Collection<ProcessStep> steps, final UUID scope) {
+        return steps.stream()
+                .filter(step -> Objects.equals(scope, step.parentStepId()))
+                .flatMap(step -> Stream.concat(Stream.of(step), EndEventInvoker.inScope(steps, step.id())));
     }
 
     /**

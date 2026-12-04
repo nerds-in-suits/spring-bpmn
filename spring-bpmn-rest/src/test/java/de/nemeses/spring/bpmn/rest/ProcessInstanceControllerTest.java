@@ -253,7 +253,7 @@ class ProcessInstanceControllerTest {
                 .content("{\"processDefinition\":\"" + name + "\"}"))
                 .andExpect(MockMvcResultMatchers.status().isUnprocessableContent())
                 .andExpect(MockMvcResultMatchers.jsonPath("$.detail")
-                        .value("Process definition '" + name + "' has no start event."));
+                        .value("Process definition '" + name + "' has no start event without event definition."));
     }
 
     @Test

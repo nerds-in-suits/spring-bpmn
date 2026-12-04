@@ -98,6 +98,31 @@ class ProcessEngineServiceTest {
     }
 
     @Test
+    void startTriggersOnlyStartEventsWithoutEventDefinition() {
+        this.define("order", ProcessEngineServiceTest.bpmn("<process id=\"order\"><startEvent id=\"none\"/>"
+                + "<startEvent id=\"message\"><messageEventDefinition/></startEvent>"
+                + "<startEvent id=\"ref\"><eventDefinitionRef>other</eventDefinitionRef></startEvent></process>"));
+        this.define("triggered", ProcessEngineServiceTest.bpmn("<process id=\"triggered\">"
+                + "<startEvent id=\"message\"><messageEventDefinition/></startEvent></process>"));
+        this.withEngine(context -> {
+            final ProcessEngineService engine = context.getBean(ProcessEngineService.class);
+            Assertions.assertThrows(ProcessEngineException.class, () -> engine.startProcess("triggered", Map.of()));
+            Assertions.assertThrows(ProcessEngineException.class,
+                    () -> engine.startProcessAt(this.definitions.get("order"), "missing", Map.of()));
+            this.assertNothingCreated();
+
+            final ProcessInstance none = engine.startProcess("order", Map.of());
+            Assertions.assertEquals(List.of("none"),
+                    this.steps.steps(none.id()).stream().map(ProcessStep::nodeId).toList());
+            final ProcessInstance message = engine.startProcessAt(this.definitions.get("order"), "message",
+                    Map.of("a", 1));
+            Assertions.assertEquals(List.of("message"),
+                    this.steps.steps(message.id()).stream().map(ProcessStep::nodeId).toList());
+            Assertions.assertEquals(Map.of("a", 1), message.variables());
+        });
+    }
+
+    @Test
     void startUsesProcessMatchingDefinitionName() {
         this.define("Second", ProcessEngineServiceTest.bpmn("<process id=\"a\"><startEvent id=\"sa\"/></process>",
                 "<process id=\"b\" name=\"Second\"><startEvent id=\"sb\"/></process>"));

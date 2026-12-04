@@ -3,7 +3,6 @@ package de.nemeses.spring.bpmn;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.Date;
 import java.util.List;
 
@@ -16,7 +15,6 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
 
-import de.nemeses.spring.bpmn.repository.NoSuchProcessDefinitionException;
 import de.nemeses.spring.bpmn.repository.ProcessDefinition;
 import de.nemeses.spring.bpmn.repository.ProcessDefinitionService;
 import de.nemeses.spring.bpmn.repository.ProcessInstanceRepository;
@@ -26,7 +24,8 @@ import de.nemeses.spring.tasks.TaskPersistence;
 
 class ProcessDefinitionRegistrarTest {
 
-    private final InMemoryService service = new InMemoryService();
+    private final InMemoryProcessDefinitionService service = new InMemoryProcessDefinitionService();
+    private final List<Object> published = new ArrayList<>();
 
     private BpmnParser parser;
 
@@ -45,13 +44,15 @@ class ProcessDefinitionRegistrarTest {
     }
 
     private ProcessDefinitionRegistrar registrar(final Resource... resources) {
-        return new ProcessDefinitionRegistrar(this.parser, this.service, List.of(() -> Arrays.stream(resources)));
+        return new ProcessDefinitionRegistrar(this.parser,
+                new ProcessDefinitionDeployer(this.service, this.published::add),
+                List.of(() -> Arrays.stream(resources)));
     }
 
     @Test
     void registersNewResource() throws Exception {
         this.registrar(ProcessDefinitionRegistrarTest.bpmn("<process id=\"a\"><startEvent id=\"s\"/></process>")).registerAll();
-        Assertions.assertEquals(1, this.service.all.size());
+        Assertions.assertEquals(1, this.service.all().size());
         Assertions.assertEquals("a", this.service.retrieveLatest("a").name());
     }
 
@@ -66,21 +67,23 @@ class ProcessDefinitionRegistrarTest {
         final Resource resource = ProcessDefinitionRegistrarTest.bpmn("<process id=\"a\"/>");
         this.registrar(resource).registerAll();
         this.registrar(resource).registerAll();
-        Assertions.assertEquals(1, this.service.all.size());
+        Assertions.assertEquals(1, this.service.all().size());
+        Assertions.assertEquals(List.of(new ProcessDefinitionRegisteredEvent(this.service.retrieveLatest("a"))),
+                this.published);
     }
 
     @Test
     void registersChangedHashAgain() throws Exception {
         this.registrar(ProcessDefinitionRegistrarTest.bpmn("<process id=\"a\"/>")).registerAll();
         this.registrar(ProcessDefinitionRegistrarTest.bpmn("<process id=\"a\"><startEvent id=\"s\"/></process>")).registerAll();
-        Assertions.assertEquals(2, this.service.all.size());
+        Assertions.assertEquals(2, this.service.all().size());
         Assertions.assertTrue(this.service.retrieveLatest("a").bpmnXml().contains("startEvent"));
     }
 
     @Test
     void registersEachProcessOfDocumentSeparately() throws Exception {
         this.registrar(ProcessDefinitionRegistrarTest.bpmn("<process id=\"a\"/>", "<process id=\"b\"/>")).registerAll();
-        Assertions.assertEquals(2, this.service.all.size());
+        Assertions.assertEquals(2, this.service.all().size());
         Assertions.assertEquals(this.service.retrieveLatest("a").md5Hash(), this.service.retrieveLatest("b").md5Hash());
     }
 
@@ -97,7 +100,7 @@ class ProcessDefinitionRegistrarTest {
                 () -> this.registrar(ProcessDefinitionRegistrarTest.bpmn("<process id=\"a\"><bogus/></process>"))
                         .registerAll());
         Assertions.assertInstanceOf(BpmnParseException.class, e.getCause());
-        Assertions.assertTrue(this.service.all.isEmpty());
+        Assertions.assertTrue(this.service.all().isEmpty());
     }
 
     @Test
@@ -138,7 +141,7 @@ class ProcessDefinitionRegistrarTest {
                 .withPropertyValues("spring.bpmn.process-definition-locations=classpath:/bpmn/simple.bpmn")
                 .run(context -> {
                     context.getBean(ApplicationRunner.class).run(null);
-                    Assertions.assertEquals(List.of("p1"), this.service.all.stream().map(ProcessDefinition::name).toList());
+                    Assertions.assertEquals(List.of("p1"), this.service.all().stream().map(ProcessDefinition::name).toList());
                 });
     }
 
@@ -159,33 +162,5 @@ class ProcessDefinitionRegistrarTest {
                 return bpmnXml;
             }
         };
-    }
-
-    private static final class InMemoryService implements ProcessDefinitionService {
-
-        private final List<ProcessDefinition> all = new ArrayList<>();
-
-        @Override
-        public void register(final ProcessDefinition definition) {
-            this.all.add(0, ProcessDefinitionRegistrarTest.definition(definition.name(), new Date(), definition.bpmnXml()));
-        }
-
-        @Override
-        public ProcessDefinition retrieveLatest(final String name) throws NoSuchProcessDefinitionException {
-            return this.all.stream().filter(d -> d.name().equals(name)).findFirst()
-                    .orElseThrow(() -> new NoSuchProcessDefinitionException(name));
-        }
-
-        @Override
-        public Collection<ProcessDefinition> retrieveAll(final String name) {
-            return this.all.stream().filter(d -> d.name().equals(name)).toList();
-        }
-
-        @Override
-        public List<ProcessDefinition> retrieveLatestAll() {
-            return this.all.stream().map(ProcessDefinition::name).distinct().sorted()
-                    .map(name -> this.all.stream().filter(d -> d.name().equals(name)).findFirst().orElseThrow())
-                    .toList();
-        }
     }
 }

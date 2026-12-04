@@ -28,6 +28,8 @@ import jakarta.persistence.LockModeType;
  * A task waiting for an event is stored with {@code execution} null and the event name in {@code waiting_for};
  * {@link #deliver(String)} sets {@code execution} to the current date on all unclaimed tasks waiting for that event
  * whose {@code execution} is still null in one update statement, joining the caller's transaction or starting one.
+ * {@link #remove(String, String)} deletes the unclaimed tasks of a key in one statement, joining the caller's
+ * transaction or starting one.
  * {@link TaskInfo#complete()} and {@link TaskInfo#fail(Exception)} delete the task; failed tasks are not retried.
  */
 public class JpaTaskPersistence implements TaskPersistence {
@@ -72,15 +74,34 @@ public class JpaTaskPersistence implements TaskPersistence {
     @Override
     @Transactional
     public void persist(final String beanName, final String payload, final Date earliestExecution) {
-        LoggerFactory.getLogger(this.getClass()).debug("Persisting task {}", beanName);
-        this.entityManager.persist(new TaskEntity(beanName, payload, earliestExecution, null));
+        this.persist(beanName, payload, earliestExecution, null);
+    }
+
+    @Override
+    @Transactional
+    public void persist(final String beanName, final String payload, final Date earliestExecution,
+            final String key) {
+        LoggerFactory.getLogger(this.getClass()).debug("Persisting task {} with key {}", beanName, key);
+        this.entityManager.persist(new TaskEntity(beanName, payload, earliestExecution, null, key));
+    }
+
+    @Override
+    public int remove(final String beanName, final String key) {
+        final Integer removed = this.transactions.execute(_ -> this.entityManager
+                .createQuery("delete from TaskEntity t where t.beanName = :beanName and t.taskKey = :key"
+                        + " and t.runningOn is null")
+                .setParameter("beanName", beanName)
+                .setParameter("key", key)
+                .executeUpdate());
+        LoggerFactory.getLogger(this.getClass()).debug("Removed {} tasks {} with key {}", removed, beanName, key);
+        return removed == null ? 0 : removed;
     }
 
     @Override
     @Transactional
     public void persistWaiting(final String beanName, final String payload, final String event) {
         LoggerFactory.getLogger(this.getClass()).debug("Persisting task {} waiting for event {}", beanName, event);
-        this.entityManager.persist(new TaskEntity(beanName, payload, null, event));
+        this.entityManager.persist(new TaskEntity(beanName, payload, null, event, null));
     }
 
     @Override

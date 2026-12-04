@@ -369,12 +369,65 @@ class BpmnNodeExecutorTest {
     }
 
     @Test
-    void endEventWithEventDefinitionFails() {
-        final ProcessInstance instance = this.instance("<endEvent id=\"e\"><terminateEventDefinition/></endEvent>");
+    void endEventWithUnsupportedEventDefinitionFails() {
+        final ProcessInstance instance = this.instance("<endEvent id=\"error\"><errorEventDefinition/></endEvent>"
+                + "<endEvent id=\"both\"><terminateEventDefinition/><signalEventDefinition/></endEvent>"
+                + "<endEvent id=\"ref\"><eventDefinitionRef>missing</eventDefinitionRef></endEvent>");
         this.withEngine(context -> {
-            this.assertFails(context, instance, "e");
+            this.assertFails(context, instance, "error");
+            this.assertFails(context, instance, "both");
+            this.assertFails(context, instance, "ref");
             Assertions.assertNull(this.endDate(instance));
         });
+    }
+
+    @Test
+    void terminateEndEventEndsInstanceWithAllPendingSteps() {
+        final ProcessInstance instance = this.instance("<task id=\"t\"/><subProcess id=\"sp\"><startEvent id=\"ss\"/>"
+                + "</subProcess><endEvent id=\"e\"><terminateEventDefinition/></endEvent>"
+                + "<task id=\"next\"/><sequenceFlow id=\"f\" sourceRef=\"t\" targetRef=\"next\"/>");
+        this.withEngine(context -> {
+            final ProcessStep task = BpmnNodeExecutorTest.trigger(context, instance, "t");
+            BpmnNodeExecutorTest.trigger(context, instance, "sp");
+            this.execute(context, instance, "e");
+
+            Assertions.assertNotNull(this.endDate(instance));
+            Assertions.assertEquals(4, this.steps.steps(instance.id()).size());
+            Assertions.assertEquals(0, this.steps.countPending(instance.id()));
+
+            BpmnNodeExecutorTest.execute(context, task);
+            Assertions.assertEquals(List.of("t", "ss"), this.triggeredNodes(context));
+        });
+    }
+
+    @Test
+    void terminateEndEventInSubProcessEndsOnlyTheSubProcess() {
+        final ProcessInstance instance = this.instance("<task id=\"t\"/><subProcess id=\"sp\"><startEvent id=\"ss\"/>"
+                + "<subProcess id=\"inner\"><startEvent id=\"is\"/></subProcess>"
+                + "<endEvent id=\"e\"><terminateEventDefinition/></endEvent></subProcess>"
+                + "<task id=\"next\"/><sequenceFlow id=\"f\" sourceRef=\"sp\" targetRef=\"next\"/>");
+        this.withEngine(context -> {
+            final ProcessStep task = BpmnNodeExecutorTest.trigger(context, instance, "t");
+            final ProcessStep subProcess = BpmnNodeExecutorTest.trigger(context, instance, "sp");
+            context.getBean(InvokerRegistry.class).trigger(instance, "inner", null, subProcess.id());
+            BpmnNodeExecutorTest.execute(context, this.steps.create(instance.id(), "e", null, subProcess.id()));
+
+            Assertions.assertNull(this.endDate(instance));
+            Assertions.assertNull(this.stored(task).endDate());
+            Assertions.assertNull(this.stored(subProcess).endDate());
+            Assertions.assertEquals(2, this.steps.countPending(instance.id()));
+
+            BpmnNodeExecutorTest.execute(context, this.triggered(context, "sp"));
+            Assertions.assertEquals(List.of("t", "ss", "is", "sp", "next"), this.triggeredNodes(context));
+        });
+    }
+
+    @Test
+    void subProcessStartEventWithEventDefinitionFails() {
+        final ProcessInstance instance = this.instance("<task id=\"t\"/><subProcess id=\"sp\"><startEvent id=\"ss\"/>"
+                + "<startEvent id=\"timer\"><timerEventDefinition/></startEvent></subProcess>"
+                + "<sequenceFlow id=\"f\" sourceRef=\"t\" targetRef=\"sp\"/>");
+        this.withEngine(context -> this.assertFails(context, instance, "t"));
     }
 
     @Test
