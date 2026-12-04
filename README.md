@@ -15,7 +15,6 @@ Licensed under the Apache License 2.0 (see [`LICENSE`](LICENSE)).
 | [`spring-bpmn-rest`](spring-bpmn-rest/README.md) | REST API for process definitions, process instances and user tasks. |
 | [`spring-bpmn-ui`](spring-bpmn-ui/README.md) | Single page web UI for process definitions, process instances and their steps. |
 | [`spring-tasks`](spring-tasks/README.md) | API and core to schedule and execute persistent tasks. |
-| [`spring-tasks-jms`](spring-tasks-jms/README.md) | Task persistence on a JMS queue. |
 | [`spring-tasks-jpa`](spring-tasks-jpa/README.md) | Task persistence in a JPA table. |
 
 An application adds `spring-bpmn`, one repository implementation and one task persistence to its classpath; auto-configuration wires them.

@@ -17,7 +17,6 @@ No Maven wrapper; the only runnable `@SpringBootApplication` main class is in `s
 | `spring-bpmn-demo` | `de.nemeses.spring:spring-bpmn-demo` | Runnable demo application (executable jar), not a library. |
 | `spring-bpmn-repository-jpa` | `de.nemeses.spring:spring-bpmn-repository-jpa` | JPA implementation of the repository API. |
 | `spring-tasks` | `de.nemeses.spring:spring-tasks` | Task scheduling and execution API and core. |
-| `spring-tasks-jms` | `de.nemeses.spring:spring-tasks-jms` | JMS `TaskPersistence`. |
 | `spring-tasks-jpa` | `de.nemeses.spring:spring-tasks-jpa` | JPA `TaskPersistence`. |
 
 **Read `ARCHITECTURE.md` first** for module responsibilities, dependency directions and key types.
