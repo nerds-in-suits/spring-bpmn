@@ -1,6 +1,7 @@
 package de.nemeses.spring.tasks;
 
 import java.util.Date;
+import java.util.OptionalLong;
 
 /**
  * Stores tasks and hands due ones to the workers of the {@link TaskService}.
@@ -50,6 +51,14 @@ public interface TaskPersistence {
      * @throws InterruptedException if the current {@link Thread} got interrupted while waiting for the next task.
      */
     TaskInfo next() throws InterruptedException;
+
+    /**
+     * Counts the tasks that are due but not yet handed out to a worker.
+     * @return the number of due tasks, empty if the backend cannot count them (the default).
+     */
+    default OptionalLong countDue() {
+        return OptionalLong.empty();
+    }
 
     interface TaskInfo {
         String beanName();

@@ -323,5 +323,12 @@
       </table>
     </section>
   </main>
+
+  <!-- a figure that is not available is hidden -->
+  <footer>
+    <span x-show="statistics.runningInstances !== null">Running processes:
+      <a href="#/instances?state=running" x-text="statistics.runningInstances"></a></span>
+    <span x-show="statistics.dueTasks !== null">Due tasks: <span x-text="statistics.dueTasks"></span></span>
+  </footer>
 </body>
 </html>

@@ -227,6 +227,25 @@ class BpmnUiTest {
     }
 
     @Test
+    void testEntryPageHasFooterWithStatistics() throws Exception {
+        this.mvc.perform(MockMvcRequestBuilders.get("/bpmn-ui/index.html"))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(MockMvcResultMatchers.content().string(Matchers.containsString("<footer>")))
+                .andExpect(MockMvcResultMatchers.content().string(
+                        Matchers.containsString("x-text=\"statistics.runningInstances\"")))
+                .andExpect(MockMvcResultMatchers.content().string(
+                        Matchers.containsString("x-text=\"statistics.dueTasks\"")));
+        this.mvc.perform(MockMvcRequestBuilders.get("/bpmn-ui/app.js"))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(MockMvcResultMatchers.content().string(
+                        Matchers.containsString("this.get(this.api + '/statistics')")));
+        this.mvc.perform(MockMvcRequestBuilders.get("/bpmn/statistics"))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.runningInstances").isNumber())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.dueTasks").isNumber());
+    }
+
+    @Test
     void testEntryPageMapsAutoLayoutModules() throws Exception {
         this.mvc.perform(MockMvcRequestBuilders.get("/bpmn-ui/index.html"))
                 .andExpect(MockMvcResultMatchers.status().isOk())

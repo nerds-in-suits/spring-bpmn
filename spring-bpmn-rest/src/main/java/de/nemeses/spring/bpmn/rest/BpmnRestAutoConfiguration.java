@@ -33,7 +33,8 @@ import de.nemeses.spring.bpmn.exec.ProcessEngineService;
 @ConditionalOnBean(ProcessEngineService.class)
 @EnableConfigurationProperties(BpmnRestProperties.class)
 @Import({ BpmnRestExceptionHandler.class, BpmnRestSecurityConfiguration.class, ProcessDefinitionController.class,
-    ProcessInstanceController.class, ProcessNodes.class, ProcessVariableController.class, UserTaskController.class })
+    ProcessInstanceController.class, ProcessNodes.class, ProcessVariableController.class, StatisticsController.class,
+    UserTaskController.class })
 public class BpmnRestAutoConfiguration implements WebMvcConfigurer {
 
     /** A class of Spring Security's web support, whose presence enables {@link BpmnRestSecurityConfiguration}. */
