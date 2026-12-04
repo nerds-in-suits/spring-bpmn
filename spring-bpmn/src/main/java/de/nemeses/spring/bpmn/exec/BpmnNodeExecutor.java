@@ -1,6 +1,9 @@
 package de.nemeses.spring.bpmn.exec;
 
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.util.Collection;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -35,10 +38,10 @@ import de.nemeses.spring.tasks.TaskException;
  * by {@link Invoker#execute} of the {@link Invoker} for its type ({@link InvokerRegistry}). Running the node,
  * completing its step, storing changed variables and triggering the target nodes of the flows taken
  * ({@link Invoker#trigger}) all happen in that transaction; a {@link ProcessEngineException} or
- * {@link RuntimeException} rolls all of it back, is recorded on the step ({@link ProcessStep#errorMessage()}) and fails
- * the task as a {@link TaskException}; the failed task is removed and not retried. The supported node
- * types are listed at {@link #executeNode} and in {@code docs/bpmn-support.md}.
- * A failing commit of that transaction is recorded on the step, too ({@link StepTransactions}).
+ * {@link RuntimeException} rolls all of it back and fails the task as a {@link TaskException}, and so does a failing
+ * commit of that transaction ({@link StepTransactions}). The failure is recorded on the step ({@link #failed}); the
+ * failed task is removed and not retried. The supported node types are listed at {@link #executeNode} and in
+ * {@code docs/bpmn-support.md}.
  * A payload that is no step id cannot be attributed to a step; its failure is only logged by the {@code TaskService}.
  * <p>
  * While a step is executed ({@link #executeNode}, {@link #completeUserTask}), the SLF4J {@link MDC} holds the id of its
@@ -92,8 +95,7 @@ public class BpmnNodeExecutor extends JsonPayloadTaskImplementation<UUID> {
      * Executes the step in one transaction through {@link #executeNode}; the transaction is started by
      * {@link StepTransactions}, not by a proxy, so the inherited entry point {@code executeSerialized} of the
      * {@code TaskService} runs in it, too. If the step fails with a {@link ProcessEngineException} or a
-     * {@link RuntimeException}, the transaction is rolled back and then the failure is recorded on the step
-     * ({@link ProcessStep#errorDate()}, {@link ProcessStep#errorMessage()}, {@link ProcessStep#errorStackTrace()}).
+     * {@link RuntimeException}, the transaction is rolled back; the {@code TaskService} then calls {@link #failed}.
      *
      * @param stepId the id of the process step
      * @throws TaskException with the {@link ProcessEngineException} as cause if the step failed (with the
@@ -102,9 +104,32 @@ public class BpmnNodeExecutor extends JsonPayloadTaskImplementation<UUID> {
     @Override
     public void execute(final UUID stepId) throws TaskException {
         try {
-            this.transactions.execute(stepId, () -> this.executeNode(stepId));
+            this.transactions.execute(() -> this.executeNode(stepId));
         } catch (final ProcessEngineException e) {
             throw new TaskException("Cannot execute process step " + stepId + ".", e);
+        }
+    }
+
+    /**
+     * Marks the step as failed: records the time, the message and the stack trace (with all causes) of the failure on
+     * it ({@link ProcessStep#errorDate()}, {@link ProcessStep#errorMessage()}, {@link ProcessStep#errorStackTrace()}).
+     * The transaction of the step is already rolled back, so the record survives. The step stays pending.
+     * A step that does not exist is only logged.
+     *
+     * @param stepId the id of the process step
+     * @param error the exception thrown by {@link #execute}; of a {@link TaskException} its cause is recorded
+     */
+    @Override
+    public void failed(final UUID stepId, final Exception error) {
+        try {
+            final Throwable failure = error instanceof TaskException && error.getCause() != null
+                    ? error.getCause()
+                    : error;
+            final StringWriter trace = new StringWriter();
+            failure.printStackTrace(new PrintWriter(trace, true));
+            this.steps.fail(stepId, new Date(), failure.getMessage(), trace.toString());
+        } catch (final NoSuchProcessStepException e) {
+            LoggerFactory.getLogger(this.getClass()).warn("Cannot record the failure of process step {}.", stepId, e);
         }
     }
 

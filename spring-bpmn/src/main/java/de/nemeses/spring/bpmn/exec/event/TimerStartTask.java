@@ -180,6 +180,12 @@ class TimerStartTask extends JsonPayloadTaskImplementation<TimerStartTask.TimerS
         return Instant.ofEpochMilli(definition.createdDate().getTime());
     }
 
+    @Override
+    public void failed(final TimerStart payload, final Exception error) {
+        LoggerFactory.getLogger(this.getClass()).error("Failed to start process '{}' for start event '{}'.",
+            payload.definition, payload.startEvent, error);
+    }
+
     /**
      * One occurrence of a timer start event.
      *

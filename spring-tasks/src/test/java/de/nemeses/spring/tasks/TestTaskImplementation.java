@@ -13,4 +13,9 @@ public class TestTaskImplementation extends JsonPayloadTaskImplementation<TestPa
     public void execute(final TestPayload payload) throws TaskException {
         LoggerFactory.getLogger(this.getClass()).info("Got execution for {}.", payload);
     }
+
+    @Override
+    public void failed(final TestPayload payload, final Exception error) {
+        LoggerFactory.getLogger(this.getClass()).info("Got failure for {}.", payload, error);
+    }
 }

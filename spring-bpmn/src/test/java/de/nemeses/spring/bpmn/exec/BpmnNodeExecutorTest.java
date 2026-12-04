@@ -1145,6 +1145,7 @@ class BpmnNodeExecutorTest {
                     () -> task.executeSerialized(task.serializePayloadObj(failing.id())));
             Assertions.assertInstanceOf(ProcessEngineException.class, e.getCause());
             Assertions.assertEquals(List.of("commit", "rollback"), transactions.outcomes());
+            task.failedSerialized(task.serializePayloadObj(failing.id()), e);
             Assertions.assertNull(this.stored(ok).errorDate(), "no failure recorded");
             final ProcessStep failed = this.stored(failing);
             Assertions.assertNotNull(failed.errorDate(), "failure recorded");
@@ -1164,11 +1165,12 @@ class BpmnNodeExecutorTest {
             final TaskException e = Assertions.assertThrows(TaskException.class,
                     () -> task.executeSerialized(task.serializePayloadObj(step.id())));
             Assertions.assertInstanceOf(TransactionSystemException.class, e.getCause().getCause());
+            task.failedSerialized(task.serializePayloadObj(step.id()), e);
             final ProcessStep failed = this.stored(step);
             Assertions.assertNotNull(failed.errorDate(), "failure recorded");
             Assertions.assertEquals("commit failed", failed.errorMessage());
-            Assertions.assertTrue(failed.errorStackTrace().startsWith(TransactionSystemException.class.getName()),
-                    failed.errorStackTrace());
+            Assertions.assertTrue(failed.errorStackTrace().contains("Caused by: "
+                    + TransactionSystemException.class.getName()), failed.errorStackTrace());
         });
     }
 
@@ -1182,6 +1184,7 @@ class BpmnNodeExecutorTest {
             final TaskException e = Assertions.assertThrows(TaskException.class,
                     () -> BpmnNodeExecutorTest.execute(context, step));
             Assertions.assertInstanceOf(IllegalStateException.class, e.getCause().getCause());
+            context.getBean(BpmnNodeExecutor.BEAN_NAME, BpmnNodeExecutor.class).failed(step.id(), e);
             final ProcessStep failed = this.stored(step);
             Assertions.assertNotNull(failed.errorDate(), "failure recorded");
             Assertions.assertEquals("broken", failed.errorMessage());
@@ -1189,6 +1192,13 @@ class BpmnNodeExecutorTest {
                     + " root cause"), failed.errorStackTrace());
             Assertions.assertNull(failed.endDate(), "still pending");
         });
+    }
+
+    @Test
+    void testFailureOfUnknownStepIsOnlyLogged() {
+        this.withEngine(context -> Assertions.assertDoesNotThrow(
+                () -> context.getBean(BpmnNodeExecutor.BEAN_NAME, BpmnNodeExecutor.class)
+                        .failed(UUID.randomUUID(), new TaskException("failed"))));
     }
 
     @Test

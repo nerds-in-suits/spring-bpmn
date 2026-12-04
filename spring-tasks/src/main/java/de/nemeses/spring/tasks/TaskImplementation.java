@@ -26,13 +26,10 @@ public interface TaskImplementation<T> {
      * ({@link TaskPersistence.TaskInfo#fail(Exception)}), which removes the task.
      * The implementation may schedule a new task, e.g. a retry, with the {@link TaskService}; the failed task itself is
      * removed in any case, also if this method throws, which is only logged.
-     * The default does nothing, so the failure is only logged.
      * @param payload the payload of the failed task.
      * @param error the exception the execution threw.
      */
-    default void failed(final T payload, final Exception error) {
-        // nothing to do: the TaskService has logged the error
-    }
+    void failed(T payload, Exception error);
 
     /**
      * Deserializes the given payload and handles the failure of this task with it ({@link #failed(Object, Exception)}).
