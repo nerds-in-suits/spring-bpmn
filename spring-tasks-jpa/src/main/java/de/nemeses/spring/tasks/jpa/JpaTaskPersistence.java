@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.Deque;
 import java.util.List;
+import java.util.OptionalLong;
 
 import org.slf4j.LoggerFactory;
 import org.springframework.transaction.annotation.Transactional;
@@ -103,6 +104,19 @@ public class JpaTaskPersistence implements TaskPersistence {
             }
             Thread.sleep(JpaTaskPersistence.POLL_INTERVAL_MILLIS);
         }
+    }
+
+    /**
+     * Counts the due tasks of table {@code spring_tasks}; claimed tasks are not counted, even if they still wait in
+     * memory for a worker.
+     */
+    @Override
+    public OptionalLong countDue() {
+        return OptionalLong.of(this.entityManager
+                .createQuery("select count(t) from TaskEntity t where t.runningOn is null"
+                        + " and t.execution is not null and t.execution <= :now", Long.class)
+                .setParameter("now", new Date())
+                .getSingleResult());
     }
 
     /**

@@ -11,6 +11,7 @@ Single page web UI of [`spring-bpmn`](../spring-bpmn/README.md) on the REST API 
 - The diagram takes the full width; dragging the bar below it (or the arrow keys on it) changes its height, at least 200 pixels, which the browser keeps in its `localStorage`.
 - Without diagram interchange (BPMN DI) in the document, the browser generates a layout with [bpmn-auto-layout](https://github.com/bpmn-io/bpmn-auto-layout) 2.x and says so; the stored definition is not changed.
 - If the diagram cannot be laid out or rendered, a message replaces it.
+- The footer shows the number of running processes and, if the task backend can count them, of due tasks.
 - Open it at `/bpmn-ui/` of the application (below the servlet context path); `/bpmn-ui` redirects there.
 - Static HTML and JavaScript with [Alpine.js](https://alpinejs.dev/) from its WebJar, no Node build; the pages only call the REST API.
 - Diagrams are rendered by the viewer of [bpmn-js](https://bpmn.io/toolkit/bpmn-js/) (WebJar `org.webjars.npm:bpmn-js`, prebuilt `bpmn-viewer.production.min.js`), whose [bpmn.io license](https://bpmn.io/license/) requires the bpmn.io watermark to stay fully visible and not overlapped; do not hide it.

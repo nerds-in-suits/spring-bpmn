@@ -19,6 +19,7 @@
  * which the browser keeps in its localStorage.
  * A document without diagram interchange (BPMN DI) is laid out by bpmn-auto-layout (import map of index.html).
  * The detail page of a running instance reloads its data every refreshInterval of config.json (see refreshInstance).
+ * The footer shows the number of running processes and due tasks (see loadStatistics).
  * A pending step whose execution failed is shown as failed, in red in the diagram, with its error in the steps table
  * (see stepState and markSteps).
  */
@@ -60,6 +61,8 @@ document.addEventListener('alpine:init', () => {
     instance: null,
     steps: [],
     stepTypes: [],
+    // the figures of the footer; null if not available
+    statistics: { runningInstances: null, dueTasks: null },
     diagram: { shown: false, message: null },
     start: { definition: null, variables: '{}', error: null, busy: false },
     upload: { message: null, error: null, busy: false },
@@ -108,6 +111,7 @@ document.addEventListener('alpine:init', () => {
       this.error = null;
       this.upload = { message: null, error: null, busy: false };
       this.loading = true;
+      this.loadStatistics();
       try {
         if (this.route.page === 'definitions') {
           this.definitions = await this.get(this.api + '/process-definitions');
@@ -121,6 +125,18 @@ document.addEventListener('alpine:init', () => {
       } finally {
         this.loading = false;
         this.scheduleRefresh();
+      }
+    },
+
+    /**
+     * Loads the figures of the footer, with every load of a page and every auto-refresh. A failure (e.g. a missing
+     * permission) only hides them.
+     */
+    async loadStatistics() {
+      try {
+        this.statistics = await this.get(this.api + '/statistics');
+      } catch (e) {
+        this.statistics = { runningInstances: null, dueTasks: null };
       }
     },
 
@@ -186,6 +202,7 @@ document.addEventListener('alpine:init', () => {
       }
       refreshing = true;
       const load = loads;
+      this.loadStatistics();
       try {
         await this.loadInstance();
         if (load === loads) {
