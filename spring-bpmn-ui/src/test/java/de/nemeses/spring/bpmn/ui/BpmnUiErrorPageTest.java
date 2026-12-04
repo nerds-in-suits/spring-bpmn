@@ -51,6 +51,8 @@ class BpmnUiErrorPageTest {
                 .andExpect(MockMvcResultMatchers.content().contentTypeCompatibleWith(MediaType.TEXT_HTML))
                 .andExpect(MockMvcResultMatchers.content().string(Matchers.containsString("<h1>404 Not Found</h1>")))
                 .andExpect(MockMvcResultMatchers.content().string(
+                        Matchers.containsString("<link rel=\"icon\" href=\"/bpmn-ui/favicon.ico\">")))
+                .andExpect(MockMvcResultMatchers.content().string(
                         Matchers.containsString("<link rel=\"stylesheet\" href=\"/bpmn-ui/app.css\">")))
                 .andExpect(MockMvcResultMatchers.content().string(
                         Matchers.containsString("<a href=\"/bpmn-ui/\">Back to the BPMN UI</a>")))
