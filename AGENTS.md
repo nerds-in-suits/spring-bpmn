@@ -35,6 +35,7 @@ Do **not** commit or push to `main`. Every task gets its own branch and pull req
 6. Do not merge to `main` unless the user explicitly asks. The user normally reviews and merges PRs in the GitHub web UI, so stop after opening the PR.
 
 Never add or remove labels on GitHub issues, in particular `agent-refine` and `agent-implement`, not even on issues you create; only the user labels issues.
+Issues you write or refine have no acceptance criteria section; describe the change and the plan instead.
 
 Untracked local artifacts (`.claude/worktrees/`) are not part of the project; do not stage or commit them. Eclipse `bin/` output is git-ignored.
 

@@ -28,7 +28,7 @@ issues=$(gh issue list --label agent-refine --state open --limit 100 \
     ((.comments | last | .body // "") | startswith("🤖 Claude:")),
     ((.comments | length) == 0
       and (.body | startswith("🤖 Claude:"))
-      and (.body | test("(?m)^## (Open questions|Acceptance criteria|Implementation plan)"))),
+      and (.body | test("(?m)^## (Open questions|Implementation plan)"))),
     .title
   ] | map(tostring) | join("\t")')
 
