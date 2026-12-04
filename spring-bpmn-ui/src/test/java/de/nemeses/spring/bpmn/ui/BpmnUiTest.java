@@ -117,6 +117,17 @@ class BpmnUiTest {
     }
 
     @Test
+    void testServesFavicon() throws Exception {
+        this.mvc.perform(MockMvcRequestBuilders.get("/bpmn-ui/index.html"))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(MockMvcResultMatchers.content().string(
+                        Matchers.containsString("<link rel=\"icon\" href=\"favicon.ico\">")));
+        this.mvc.perform(MockMvcRequestBuilders.get("/bpmn-ui/favicon.ico"))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(MockMvcResultMatchers.content().contentTypeCompatibleWith("image/*"));
+    }
+
+    @Test
     void testServesAlpineWebJar() throws Exception {
         this.mvc.perform(MockMvcRequestBuilders.get("/webjars/alpinejs/dist/cdn.min.js"))
                 .andExpect(MockMvcResultMatchers.status().isOk())
