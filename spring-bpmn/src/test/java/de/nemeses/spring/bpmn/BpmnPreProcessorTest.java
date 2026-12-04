@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
 import org.w3c.dom.Document;
@@ -38,8 +39,8 @@ class BpmnPreProcessorTest {
     }
 
     @Test
-    void appliesPreProcessorsInGivenOrder() throws Exception {
-        final BpmnParser parser = new BpmnParser(List.of(new Rename("A", 0), new Rename("B", 0)));
+    void appliesPreProcessorsInTheirOrder() throws Exception {
+        final BpmnParser parser = new BpmnParser(List.of(new Rename("B", 2), new Rename("A", 1)));
         Assertions.assertEquals("OriginalAB", processName(parse(parser, DOCUMENT)));
     }
 
@@ -133,8 +134,10 @@ class BpmnPreProcessorTest {
         }
 
         @Bean
+        @Order(1)
         BpmnPreProcessor first() {
-            return new Rename("A", 1);
+            // a lambda has no order of its own, only the one of the bean method
+            return document -> new Rename("A", 0).process(document);
         }
 
         @Bean
