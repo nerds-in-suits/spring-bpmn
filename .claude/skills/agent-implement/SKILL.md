@@ -1,6 +1,7 @@
 ---
 name: agent-implement
 description: Fetch all open GitHub issues labelled "agent-implement" and start one agent per issue to solve it, ask questions in the issue, and open a PR that closes it; also start one agent per conflicting PR of those issues to merge origin/main into it. Use when the user runs /agent-implement or asks to work through the agent-implement-labelled issues.
+model: claude-sonnet-5-5
 ---
 
 # Work through `agent-implement`-labelled GitHub issues
@@ -34,7 +35,7 @@ If no issue has the verdict `work`, `follow-up`, `merge` or `close`, report that
 
 ## 2. Start one agent per issue
 
-Spawn one Agent per remaining issue, all in a single message so they run in parallel. Use `subagent_type: "general-purpose"` and `isolation: "worktree"` so each issue gets its own checkout. Do not do the issue work in this session.
+Spawn one Agent per remaining issue, all in a single message so they run in parallel. Use `subagent_type: "general-purpose"`, `model: "opus"` (Opus 5.5) and `isolation: "worktree"` so each issue gets its own checkout. Do not do the issue work in this session.
 
 The agent's name (the Agent `description`) must start with the issue id: `#N <short title>`, e.g. `#124 REST security`; a follow-up agent is named `#N follow-up PR #P`.
 
@@ -51,7 +52,7 @@ Prompt for each agent (fill in the issue number, title, body, comments, URL from
 >    Follow the "Documentation rules" in `AGENTS.md`: behaviour goes in Javadoc; touch only the doc lines of your change (your element's row and details bullet in `docs/bpmn-support.md`, your type's or property's line in `ARCHITECTURE.md`); one sentence per line; insert new bullets and rows alphabetically; never reflow lines you do not change; gaps are issues, not doc text.
 >    Before pushing, `git fetch origin` and merge `origin/main` into the branch, resolve conflicts and run `mvn clean install` again.
 > 3. If the issue is ambiguous, or you need a decision or feedback, **do not guess**: post a comment with `gh issue comment N --body "🤖 Claude: <question>"`, make no PR for the unclear part, and stop. The user answers in the issue.
-> 4. Otherwise commit (commit message ends with `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`), `git push -u origin HEAD`, and open a PR with `gh pr create`. The PR body must contain `Closes #N` so GitHub closes the issue when the user merges it, and end with `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
+> 4. Otherwise commit (commit message ends with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`), `git push -u origin HEAD`, and open a PR with `gh pr create`. The PR body must contain `Closes #N` so GitHub closes the issue when the user merges it, and end with `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
 > 5. Comment on the issue with the PR link, prefixed `🤖 Claude:`.
 > 6. Never merge the PR and never close the issue yourself; the user reviews and merges in the GitHub web UI.
 > 7. Never add or remove labels on any issue, including issues you create; only the user labels issues.
@@ -60,7 +61,7 @@ Prompt for each agent (fill in the issue number, title, body, comments, URL from
 
 ## 2b. Start one merge agent per conflicting PR
 
-In the same message as the issue agents, spawn one Agent per conflicting PR (`subagent_type: "general-purpose"`, `isolation: "worktree"`).
+In the same message as the issue agents, spawn one Agent per conflicting PR (`subagent_type: "general-purpose"`, `model: "opus"`, `isolation: "worktree"`).
 Name it after the issue as well: `#N merge PR #P`.
 
 Prompt for each merge agent (fill in the PR number, URL, branch and issue number from the script's PR block):
@@ -70,7 +71,7 @@ Prompt for each merge agent (fill in the PR number, URL, branch and issue number
 > 1. `git fetch origin`, check out `<branch>` and make sure it equals `origin/<branch>` (reset a stale local branch only if it has no commits that are missing on `origin/<branch>`).
 > 2. `git merge origin/main`. Resolve every conflict so that both sides' intent survives: keep what `main` added and re-apply the PR's change on top. For docs, follow the "Documentation rules" in `AGENTS.md`; usually take `main`'s lines and re-add the PR's own lines. Do not change behaviour beyond what the merge needs.
 > 3. Run `mvn clean install` and make sure it passes (quality checks included); fix what the merge broke.
-> 4. Commit the merge (message `Merge origin/main into <branch>`, ending with `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`) and `git push`. Never force-push, never merge the PR.
+> 4. Commit the merge (message `Merge origin/main into <branch>`, ending with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`) and `git push`. Never force-push, never merge the PR.
 > 5. If a conflict needs a design decision, do not guess: comment on the PR with `gh pr comment P --body "🤖 Claude: <question>"`, push nothing, and stop.
 >
 > Report back in a few lines: what conflicted, how you resolved it, and the result of `gh pr view P --json mergeable`.

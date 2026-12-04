@@ -17,7 +17,7 @@ It stores models and history through its repository API (`de.nemeses.spring.bpmn
 
 ```text
 spring-bpmn ──> spring-tasks   <── spring-tasks-jpa
-     ^                         <── spring-tasks-jms
+     ^
      ├─────── spring-bpmn-repository-jpa
      └─────── spring-bpmn-rest <── spring-bpmn-ui
                                <── spring-bpmn-camunda7
@@ -33,12 +33,11 @@ The application chooses the concrete backends by adding implementation modules t
 | `conventions` | Checkstyle/PMD/SpotBugs rulesets and Eclipse prefs. Independent POM. |
 | `spring-bpmn` | Parses BPMN documents, registers process definitions and executes process instances on `spring-tasks`; contains the repository API. |
 | `spring-bpmn-camunda7` | Camunda 7 REST API (`engine-rest` 7.24, generated from its OpenAPI specification) on the engine through adapters, secured like `spring-bpmn-rest`; unmapped endpoints answer `501`. |
-| `spring-bpmn-demo` | Runnable demo application (executable jar) with all modules except `spring-tasks-jms`, H2 and sample processes; not a library. |
+| `spring-bpmn-demo` | Runnable demo application (executable jar) with all modules, H2 and sample processes; not a library. |
 | `spring-bpmn-repository-jpa` | JPA implementation of the repository API of `spring-bpmn`. |
 | `spring-bpmn-rest` | REST API (JSON) for process definitions, process instances with their steps, and user tasks, secured with Spring Security. |
 | `spring-bpmn-ui` | Single page web UI (Alpine.js, static resources) on the REST API of `spring-bpmn-rest`. |
 | `spring-tasks` | API and core to schedule and execute tasks (`TaskService`, `TaskImplementation`, `TaskPersistence`). |
-| `spring-tasks-jms` | `TaskPersistence` on a JMS queue. |
 | `spring-tasks-jpa` | `TaskPersistence` in a JPA table. |
 
 ## Key types
@@ -181,12 +180,6 @@ Package-private helpers are listed when they hold engine behaviour.
 - `TaskProperties`: the `spring.tasks.*` settings.
 - `TaskService`: public entry (`trigger`, `schedule`, `remove` by key, `waitFor` an event, `deliver` an event, which carries only its name); a `SmartLifecycle` running the worker pool; looks up the `TaskImplementation` beans by name in the bean factory when needed, so task beans may depend on it.
 
-### `de.nemeses.spring.tasks.jms` (module `spring-tasks-jms`)
-
-- `JmsTaskPersistence`: sends tasks as text messages with the JMS 2.0 delivery delay; rejects tasks without earliest execution, tasks waiting for an event, delivering events and removing tasks; acknowledges on complete and on fail.
-- `JmsTaskPersistenceAutoConfiguration`: registers it if JMS is on the classpath and there is a `ConnectionFactory` bean.
-- `JmsTaskProperties`: `spring.tasks.jms.*`.
-
 ### `de.nemeses.spring.tasks.jpa` (module `spring-tasks-jpa`)
 
 - `JpaTaskPersistence`: stores tasks in table `spring_tasks`, claims due ones in batches under its instance id and deletes them when they complete or fail; delivering an event sets `execution` of the unclaimed tasks waiting for it in one update.
@@ -250,7 +243,6 @@ Bind them with one `@ConfigurationProperties` record per module and `@DefaultVal
 | `spring.bpmn.ui.logout-path` | `spring-bpmn-ui` | `/logout` | Logout path below the servlet context path that the header of the UI links to; empty hides the link, otherwise it must start with `/` (`BpmnUiProperties`). |
 | `spring.bpmn.ui.refresh-interval` | `spring-bpmn-ui` | `10s` | `Duration` in which the detail page of a running process instance reloads its data; `0` disables the auto-refresh, negative values are rejected (`BpmnUiProperties`). |
 | `spring.tasks.error-backoff` | `spring-tasks` | `1s` | `Duration` a worker pauses after `TaskPersistence.next()` failed, to avoid a busy loop (`TaskProperties`). |
-| `spring.tasks.jms.queue` | `spring-tasks-jms` | `spring.tasks` | Name of the JMS queue tasks are sent to and received from (`JmsTaskProperties`). |
 | `spring.tasks.jpa.max-results` | `spring-tasks-jpa` | `20` | Maximum number of due tasks claimed (`running_on`) per database query and served from memory (`JpaTaskProperties`). |
 | `spring.tasks.pool-size` | `spring-tasks` | `10` | Number of worker threads `TaskService` starts; `0` starts none (tasks are only scheduled), negative values are rejected (`TaskProperties`). |
 | `spring.tasks.shutdown-timeout` | `spring-tasks` | `30s` | Maximum `Duration` `TaskService` waits for the interrupted workers when the context stops (`TaskProperties`). |
