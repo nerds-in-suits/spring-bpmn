@@ -2,7 +2,11 @@
   display: none !important;
 }
 
+/* the footer is at the bottom of the window, or below the content if that is longer */
 body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
   margin: 0;
   font-family: system-ui, sans-serif;
   font-size: 14px;
@@ -37,7 +41,16 @@ header a.logout {
 }
 
 main {
+  flex: 1 0 auto;
   padding: 0 16px 16px;
+}
+
+footer {
+  display: flex;
+  gap: 24px;
+  padding: 8px 16px;
+  border-top: 1px solid #ddd;
+  background: #f2f4f7;
 }
 
 h1 {
