@@ -22,6 +22,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import de.nemeses.spring.bpmn.BpmnParseException;
 import de.nemeses.spring.bpmn.BpmnParser;
+import de.nemeses.spring.bpmn.ProcessDefinitionDeployer;
 import de.nemeses.spring.bpmn.ProcessDefinitionRegistrar;
 import de.nemeses.spring.bpmn.camunda7.api.DeploymentApi;
 import de.nemeses.spring.bpmn.camunda7.model.DeploymentWithDefinitionsDto;
@@ -31,7 +32,6 @@ import de.nemeses.spring.bpmn.model.bpmn20.Process;
 import de.nemeses.spring.bpmn.model.bpmn20.RootElement;
 import de.nemeses.spring.bpmn.repository.NoSuchProcessDefinitionException;
 import de.nemeses.spring.bpmn.repository.ProcessDefinition;
-import de.nemeses.spring.bpmn.repository.ProcessDefinitionService;
 import de.nemeses.spring.bpmn.rest.BpmnRestProperties;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.xml.bind.JAXBElement;
@@ -59,17 +59,17 @@ class DeploymentAdapter implements DeploymentApi {
     private static final Set<String> PARAMETERS = Set.of("deployment-name", "deployment-source",
             "deploy-changed-only", "enable-duplicate-filtering");
 
-    private final ProcessDefinitionService definitions;
+    private final ProcessDefinitionDeployer deployer;
     private final DefinitionVersions versions;
     private final BpmnParser parser;
     private final BpmnRestProperties properties;
 
     DeploymentAdapter(
-            final ProcessDefinitionService definitions,
+            final ProcessDefinitionDeployer deployer,
             final DefinitionVersions versions,
             final BpmnParser parser,
             final BpmnRestProperties properties) {
-        this.definitions = definitions;
+        this.deployer = deployer;
         this.versions = versions;
         this.parser = parser;
         this.properties = properties;
@@ -146,18 +146,16 @@ class DeploymentAdapter implements DeploymentApi {
      * @return the registered new versions
      */
     private Collection<ProcessDefinition> register(final String resource, final String xml,
-            final Definitions document) throws BpmnParseException, NoSuchProcessDefinitionException {
+            final Definitions document) throws BpmnParseException {
         final Collection<ProcessDefinition> registered = new ArrayList<>();
         for (final JAXBElement<? extends RootElement> element : document.getRootElement()) {
             if (element.getValue() instanceof final Process process) {
                 final String name = ProcessDefinitionRegistrar.processName(process);
-                final ProcessDefinition definition = new DeployedDefinition(name, xml);
-                if (!this.unchanged(definition)) {
-                    this.definitions.register(definition);
+                this.deployer.deploy(name, xml).ifPresent(definition -> {
                     LoggerFactory.getLogger(this.getClass()).info("Deployed process definition {} from {}", name,
                             resource);
-                    registered.add(this.definitions.retrieveLatest(name));
-                }
+                    registered.add(definition);
+                });
             }
         }
         if (registered.isEmpty() && document.getRootElement().stream()
@@ -167,35 +165,11 @@ class DeploymentAdapter implements DeploymentApi {
         return registered;
     }
 
-    private boolean unchanged(final ProcessDefinition definition) {
-        try {
-            return this.definitions.retrieveLatest(definition.name()).md5Hash().equals(definition.md5Hash());
-        } catch (final NoSuchProcessDefinitionException e) {
-            return false;
-        }
-    }
-
     /**
      * @return the file name of the document the definition was deployed from
      */
     private static String resource(final ProcessDefinition definition, final Map<String, String> documents) {
         return documents.entrySet().stream().filter(document -> document.getValue().equals(definition.bpmnXml()))
                 .map(Map.Entry::getKey).findFirst().orElse(null);
-    }
-
-    /**
-     * A deployed process; the repository sets its creation date.
-     *
-     * @param name the process definition name
-     * @param bpmnXml the whole BPMN document
-     */
-    private record DeployedDefinition(
-            String name,
-            String bpmnXml) implements ProcessDefinition {
-
-        @Override
-        public Date createdDate() {
-            return null;
-        }
     }
 }

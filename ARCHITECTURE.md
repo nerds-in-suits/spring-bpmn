@@ -5,6 +5,7 @@ Read this before changing module structure or key types.
 Build, style and documentation rules are in `AGENTS.md`.
 Which BPMN elements are executed, and their limits, is in [`docs/bpmn-support.md`](docs/bpmn-support.md).
 Which endpoints of the Camunda 7 REST API are served, and their limits, is in [`docs/camunda7-support.md`](docs/camunda7-support.md).
+Which DMN elements are evaluated, and their limits, is in [`docs/dmn-support.md`](docs/dmn-support.md).
 The behaviour of each type is described in its Javadoc; this file only says what a type is for.
 
 ## Goal
@@ -17,7 +18,8 @@ It stores models and history through its repository API (`de.nemeses.spring.bpmn
 
 ```text
 spring-bpmn ──> spring-tasks   <── spring-tasks-jpa
-     ^                         <── spring-tasks-jms
+     ^
+     ├─────── spring-bpmn-dmn  <── spring-bpmn-repository-jpa (optional)
      ├─────── spring-bpmn-repository-jpa
      └─────── spring-bpmn-rest <── spring-bpmn-ui
                                <── spring-bpmn-camunda7
@@ -33,12 +35,12 @@ The application chooses the concrete backends by adding implementation modules t
 | `conventions` | Checkstyle/PMD/SpotBugs rulesets and Eclipse prefs. Independent POM. |
 | `spring-bpmn` | Parses BPMN documents, registers process definitions and executes process instances on `spring-tasks`; contains the repository API. |
 | `spring-bpmn-camunda7` | Camunda 7 REST API (`engine-rest` 7.24, generated from its OpenAPI specification) on the engine through adapters, secured like `spring-bpmn-rest`; unmapped endpoints answer `501`. |
-| `spring-bpmn-demo` | Runnable demo application (executable jar) with all modules except `spring-tasks-jms`, H2 and sample processes; not a library. |
-| `spring-bpmn-repository-jpa` | JPA implementation of the repository API of `spring-bpmn`. |
+| `spring-bpmn-demo` | Runnable demo application (executable jar) with all modules, H2 and sample processes; not a library. |
+| `spring-bpmn-dmn` | Parses DMN documents, registers their decisions and evaluates them; contains its own repository API. |
+| `spring-bpmn-repository-jpa` | JPA implementation of the repository API of `spring-bpmn` and, if on the classpath, `spring-bpmn-dmn`. |
 | `spring-bpmn-rest` | REST API (JSON) for process definitions, process instances with their steps, and user tasks, secured with Spring Security. |
 | `spring-bpmn-ui` | Single page web UI (Alpine.js, static resources) on the REST API of `spring-bpmn-rest`. |
 | `spring-tasks` | API and core to schedule and execute tasks (`TaskService`, `TaskImplementation`, `TaskPersistence`). |
-| `spring-tasks-jms` | `TaskPersistence` on a JMS queue. |
 | `spring-tasks-jpa` | `TaskPersistence` in a JPA table. |
 
 ## Key types
@@ -52,6 +54,7 @@ Package-private helpers are listed when they hold engine behaviour.
 - `BpmnPreProcessor`: beans that change every BPMN document before it is parsed, in their `@Order`; the stored XML stays unchanged.
 - `ConfiguredLocationsProcessDefinitionSource`: the default `ProcessDefinitionSource`, reading `spring.bpmn.process-definition-locations`.
 - `ProcessDefinitionAutoConfiguration`: component-scans the package and `exec` with its invoker sub-packages, but not the sub-packages of other modules (`repository.jpa`, `rest`); needs a `ProcessDefinitionService`, `ProcessInstanceRepository`, `ProcessStepRepository` and `TaskService` bean.
+- `ProcessDefinitionDeployer`: registers a new version of a process definition, unless it is unchanged, and publishes a `ProcessDefinitionRegisteredEvent` in the same transaction; used by everything that deploys BPMN documents.
 - `ProcessDefinitionRegistrar`: registers every `process` of every `ProcessDefinitionSource` document on startup, skipping unchanged ones.
 - `ProcessDefinitionSource`: contributes BPMN documents to register.
 - `XsltBpmnPreProcessor`: abstract `BpmnPreProcessor` that transforms the document with the XSLT stylesheet of its subclass.
@@ -78,12 +81,47 @@ Package-private helpers are listed when they hold engine behaviour.
 - `DemoUsers`: the in-memory users `viewer` (read only) and `admin` (all authorities) of the REST API and the UI.
 - `UiUrlLogger`: logs the UI and REST URLs once the web server listens.
 
+### `de.nemeses.spring.bpmn.dmn` (module `spring-bpmn-dmn`)
+
+- `ConfiguredLocationsDecisionDefinitionSource`: the default `DecisionDefinitionSource`, reading `spring.bpmn.dmn.decision-definition-locations`.
+- `DecisionDefinitionRegistrar`: registers every `decision` of every `DecisionDefinitionSource` document on startup, skipping unchanged ones.
+- `DecisionDefinitionSource`: contributes DMN documents to register.
+- `DmnAutoConfiguration`: registers the beans of the module if there is a `ConditionEvaluator`; needs a `DecisionDefinitionService` bean.
+- `DmnParser`: unmarshals and schema-validates DMN documents into the generated JAXB model (`DmnParseException`), after passing them through all `DmnPreProcessor` beans.
+- `DmnPreProcessor`: beans that change every DMN document before it is parsed, in their `@Order`; the stored XML stays unchanged.
+- `DmnProperties`: the `spring.bpmn.dmn.*` settings.
+- `DmnVersionPreProcessor`: the first `DmnPreProcessor`, converting DMN 1.1 to 1.5 documents to DMN 1.6.
+- `XsltDmnPreProcessor`: abstract `DmnPreProcessor` that transforms the document with the XSLT stylesheet of its subclass.
+
+### `de.nemeses.spring.bpmn.dmn.exec` (module `spring-bpmn-dmn`)
+
+- `DecisionEvaluation`: one evaluation of a decision with the decisions it requires.
+- `DecisionService`: public entry to evaluate the latest version of a decision by name.
+- `DecisionTableEvaluation`: matches the rules of a decision table and applies its hit policy.
+
+### `de.nemeses.spring.bpmn.dmn.model.*` (module `spring-bpmn-dmn`, generated)
+
+- Generated by XJC like the BPMN model, from the DMN 1.6 XSDs in `spring-bpmn-dmn/src/main/resources/xsd/dmn`, bindings `spring-bpmn-dmn/src/main/xjb/dmn.xjb`.
+
+### `de.nemeses.spring.bpmn.dmn.repository` (module `spring-bpmn-dmn`)
+
+- `DecisionDefinition`: one registered version of a decision (name, DMN XML, MD5 hash).
+- `DecisionDefinitionService`: registers and retrieves decision definition versions.
+- `NoSuchDecisionDefinitionException`: checked "not found" exception of the service.
+
+### `de.nemeses.spring.bpmn.dmn.repository.jpa` (module `spring-bpmn-repository-jpa`)
+
+- `DecisionDefinitionEntity`: table `spring_bpmn_decision_definition`.
+- `JpaDecisionDefinitionService`: the JPA implementation of `DecisionDefinitionService`.
+- `JpaDmnRepositoryAutoConfiguration`: registers it and its entity if `spring-bpmn-dmn` is on the classpath and there is an `EntityManagerFactory`.
+
 ### `de.nemeses.spring.bpmn.exec` (module `spring-bpmn`)
 
 - `BpmnNodeContext`: what a `BpmnNodeImplementation` sees of its node; collects variable changes (implemented by `task.NodeContext`).
 - `BpmnNodeExecutor`: the `bpmnNodeTask` task bean (payload: the step id); executes one `ProcessStep` per task in one transaction under a lock on the instance with `Invoker.execute` for the node type and triggers the target nodes of the flows taken; `failed` records the failure of a step on it; `completeUserTask` executes a waiting `userTask` step the same way with the variables passed from outside; while a step runs, the MDC holds `pid` (process instance id) and `step` (step id).
 - `BpmnNodeImplementation`: application code bound to a `serviceTask` by bean name.
 - `ConditionEvaluator`: evaluates `conditionExpression`s and loop conditions as SpEL.
+- `EventDefinitions`: finds the start events of a process or sub-process and the event definitions of an event.
 - `FlowSelector`: selects the outgoing sequence flows of a node.
 - `Invoker`: triggers (`trigger()`, when a node is reached: creates its steps and schedules their tasks) and executes (`execute()`, runs a pending step) the flow nodes of one type (`nodeType()`, exact class); at most one bean per type. The implementations live in the sub-packages below.
 - `InvokerEnhancer`: wraps invokers in another `Invoker` of the same node type where needed (e.g. a loop around an activity); all enhancer beans are injected into `InvokerRegistry`, which passes every invoker through each of them.
@@ -92,7 +130,7 @@ Package-private helpers are listed when they hold engine behaviour.
 - `NodeTrigger`: how an `Invoker` reaches its node (instance, incoming flow, scope, loop data); creates and schedules steps and triggers other nodes.
 - `ProcessDefinitionModelCache`: keeps the parsed BPMN document of each process definition, keyed by name and creation date, held softly; used by `ProcessEngineService` and `BpmnNodeExecutor` instead of parsing `bpmnXml` again.
 - `ProcessEngineException`: checked exception of all engine operations.
-- `ProcessEngineService`: public entry to start process instances, to list and complete their open user tasks and to update their variables (merge or replace, without the instance lock).
+- `ProcessEngineService`: public entry to start process instances (at the start events without event definition, or at a given one), to list and complete their open user tasks and to update their variables (merge or replace, without the instance lock).
 - `ProcessNavigator`: finds flow nodes and sequence flows in a process, including nested sub-processes.
 - `StepTransactions`: runs the execution of a step in a transaction of the application's transaction manager.
 - `SubProcessScopes`: triggers the target nodes of the flows taken in their scope and schedules leaving embedded sub-processes.
@@ -100,8 +138,10 @@ Package-private helpers are listed when they hold engine behaviour.
 ### `de.nemeses.spring.bpmn.exec.*` invokers (module `spring-bpmn`)
 
 - `call.CallActivityInvoker`: starts and resumes `callActivity` steps and maps variables to and from the child instance.
-- `event.EndEventInvoker`: completes an `endEvent`, ends the instance and resumes a waiting call activity step.
+- `event.EndEventInvoker`: completes an `endEvent` (a terminate end event with all pending steps of its scope), ends the instance and resumes a waiting call activity step.
 - `event.StartEventInvoker`: takes all outgoing flows of a `startEvent`.
+- `event.TimerSchedule`: calculates the occurrences of a `timerEventDefinition`.
+- `event.TimerStartTask`: the `timerStartTask` task bean; schedules the timer start events of a newly registered definition version and starts instances from them.
 - `gateway.ExclusiveGatewayInvoker`: takes one outgoing flow of an `exclusiveGateway`.
 - `gateway.ParallelGatewayInvoker`: forks and joins at a `parallelGateway`.
 - `loop.MultiInstanceLoop`, `loop.MultiInstanceLoopEnhancer`: wrap the invoker of every activity type and run `multiInstanceLoopCharacteristics` with one step per instance below the pending activity step.
@@ -173,22 +213,16 @@ Package-private helpers are listed when they hold engine behaviour.
 - `TaskConfiguration`: `@SpringBootConfiguration` that imports `TaskService` explicitly (no component scan) and enables `TaskProperties`.
 - `TaskException`: a task failed.
 - `TaskImplementation`: a task type, as a Spring bean referenced by its bean name; `failed()` handles the failure of its task, which is not retried.
-- `TaskPersistence`: stores tasks and hands due ones to the workers (`next()`, `TaskInfo.complete()`, `TaskInfo.fail()`, both remove the task); a task without earliest execution is not executed; a task stored by `persistWaiting` waits for an event until `deliver(event)` makes it due now (`TaskInfo.waitingFor()`).
+- `TaskPersistence`: stores tasks and hands due ones to the workers (`next()`, `TaskInfo.complete()`, `TaskInfo.fail()`, both remove the task); a task without earliest execution is not executed; a task stored by `persistWaiting` waits for an event until `deliver(event)` makes it due now (`TaskInfo.waitingFor()`); unclaimed tasks stored with a key can be removed, if the backend supports it.
 - `TaskProperties`: the `spring.tasks.*` settings.
-- `TaskService`: public entry (`trigger`, `schedule`, `waitFor` an event, `deliver` an event, which carries only its name); a `SmartLifecycle` running the worker pool; looks up the `TaskImplementation` beans by name in the bean factory when needed, so task beans may depend on it.
-
-### `de.nemeses.spring.tasks.jms` (module `spring-tasks-jms`)
-
-- `JmsTaskPersistence`: sends tasks as text messages with the JMS 2.0 delivery delay; rejects tasks without earliest execution, tasks waiting for an event and delivering events; acknowledges on complete and on fail.
-- `JmsTaskPersistenceAutoConfiguration`: registers it if JMS is on the classpath and there is a `ConnectionFactory` bean.
-- `JmsTaskProperties`: `spring.tasks.jms.*`.
+- `TaskService`: public entry (`trigger`, `schedule`, `remove` by key, `waitFor` an event, `deliver` an event, which carries only its name); a `SmartLifecycle` running the worker pool; looks up the `TaskImplementation` beans by name in the bean factory when needed, so task beans may depend on it.
 
 ### `de.nemeses.spring.tasks.jpa` (module `spring-tasks-jpa`)
 
 - `JpaTaskPersistence`: stores tasks in table `spring_tasks`, claims due ones in batches under its instance id and deletes them when they complete or fail; delivering an event sets `execution` of the unclaimed tasks waiting for it in one update.
 - `JpaTaskPersistenceAutoConfiguration`: registers it if there is an `EntityManagerFactory` (runs after `HibernateJpaAutoConfiguration`) and adds the package of `TaskEntity` to the entity scan.
 - `JpaTaskProperties`: `spring.tasks.jpa.*`.
-- `TaskEntity`: table `spring_tasks`; `running_on` is the instance id of the claiming `JpaTaskPersistence`; `waiting_for` is the event a task waits for.
+- `TaskEntity`: table `spring_tasks`; `running_on` is the instance id of the claiming `JpaTaskPersistence`; `waiting_for` is the event a task waits for; `task_key` is the key to remove it by.
 - `TaskInstanceEntity`: table `spring_tasks_instance`, one row per started `JpaTaskPersistence`, whose id from sequence `spring_tasks_instance_seq` is its instance id.
 
 ## Flow of a task
@@ -200,7 +234,7 @@ Package-private helpers are listed when they hold engine behaviour.
 
 ## Flow of a process instance
 
-1. `ProcessEngineService.startProcess` creates the instance and triggers each start event (`Invoker.trigger`), which creates a `ProcessStep` and a `bpmnNodeTask` with the step id.
+1. `ProcessEngineService.startProcess` creates the instance and triggers each start event without event definition (`Invoker.trigger`), which creates a `ProcessStep` and a `bpmnNodeTask` with the step id.
 2. The `bpmnNodeTask` bean `BpmnNodeExecutor` locks the instance, runs the node (`Invoker.execute`) and completes the step.
 3. For each sequence flow taken, the executor triggers the target node (`Invoker.trigger`), which creates its step and, unless the node waits, a `bpmnNodeTask`, all in the same transaction.
 4. A failing step rolls back, the executor records the failure on the step (shown by `GET /process-instances/{id}/steps`) and its task fails and is removed without retry.
@@ -230,6 +264,7 @@ Bind them with one `@ConfigurationProperties` record per module and `@DefaultVal
 |----------|--------|---------|-------------|
 | `spring.bpmn.camunda7.base-path` | `spring-bpmn-camunda7` | `/engine-rest` | Path prefix of all Camunda 7 REST endpoints; must start with `/` (`Camunda7Properties`). |
 | `spring.bpmn.camunda7.engine-name` | `spring-bpmn-camunda7` | `default` | Name of the process engine answered by `GET /engine` of the Camunda 7 REST API; not empty (`Camunda7Properties`). |
+| `spring.bpmn.dmn.decision-definition-locations` | `spring-bpmn-dmn` | `classpath*:/decision-definitions/*.dmn` | Resource patterns scanned on startup for DMN documents whose decisions are registered (`DmnProperties`). |
 | `spring.bpmn.process-definition-locations` | `spring-bpmn` | `classpath*:/process-definitions/*.bpmn` | Resource patterns scanned on startup for BPMN documents to register as process definitions (`ConfiguredLocationsProcessDefinitionSource`). |
 | `spring.bpmn.rest.base-path` | `spring-bpmn-rest` | `/api/bpmn/v1` | Path prefix of all REST endpoints; must start with `/` (`BpmnRestProperties`). |
 | `spring.bpmn.rest.default-page-size` | `spring-bpmn-rest` | `20` | Page size of paged lists (`GET /process-instances`) without `size` parameter; positive (`BpmnRestProperties`). |
@@ -246,7 +281,6 @@ Bind them with one `@ConfigurationProperties` record per module and `@DefaultVal
 | `spring.bpmn.ui.logout-path` | `spring-bpmn-ui` | `/logout` | Logout path below the servlet context path that the header of the UI links to; empty hides the link, otherwise it must start with `/` (`BpmnUiProperties`). |
 | `spring.bpmn.ui.refresh-interval` | `spring-bpmn-ui` | `10s` | `Duration` in which the detail page of a running process instance reloads its data; `0` disables the auto-refresh, negative values are rejected (`BpmnUiProperties`). |
 | `spring.tasks.error-backoff` | `spring-tasks` | `1s` | `Duration` a worker pauses after `TaskPersistence.next()` failed, to avoid a busy loop (`TaskProperties`). |
-| `spring.tasks.jms.queue` | `spring-tasks-jms` | `spring.tasks` | Name of the JMS queue tasks are sent to and received from (`JmsTaskProperties`). |
 | `spring.tasks.jpa.max-results` | `spring-tasks-jpa` | `20` | Maximum number of due tasks claimed (`running_on`) per database query and served from memory (`JpaTaskProperties`). |
 | `spring.tasks.pool-size` | `spring-tasks` | `10` | Number of worker threads `TaskService` starts; `0` starts none (tasks are only scheduled), negative values are rejected (`TaskProperties`). |
 | `spring.tasks.shutdown-timeout` | `spring-tasks` | `30s` | Maximum `Duration` `TaskService` waits for the interrupted workers when the context stops (`TaskProperties`). |

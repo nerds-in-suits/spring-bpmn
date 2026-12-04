@@ -1,6 +1,7 @@
 ---
 name: agent-issues
 description: Run the agent-refine and the agent-implement skill in parallel, and aggregate both reports into one. Use when the user runs /agent-issues or asks to work through both the agent-refine- and the agent-implement-labelled issues.
+model: claude-sonnet-5-5
 ---
 
 # Work through `agent-refine`- and `agent-implement`-labelled GitHub issues

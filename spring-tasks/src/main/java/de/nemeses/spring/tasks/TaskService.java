@@ -69,11 +69,39 @@ public class TaskService implements SmartLifecycle {
      *         the earliest execution is <code>null</code> (use {@link #trigger(String, Object)} for immediately)
      */
     public void schedule(final String beanName, final Object payload, final Date earliestExecution) {
+        this.schedule(beanName, payload, earliestExecution, null);
+    }
+
+    /**
+     * Schedules a task with a key, by which it can be removed ({@link #remove(String, String)}) if the
+     * {@link TaskPersistence} supports it; otherwise the key is ignored.
+     *
+     * @param beanName the bean name of the {@link TaskImplementation}
+     * @param payload the payload, serialized by that implementation
+     * @param earliestExecution the earliest time to execute the task; a time in the past executes it right away
+     * @param key the key of the task, <code>null</code> for none; several tasks may have the same key
+     * @throws IllegalArgumentException if there is no bean of that name or it is no {@link TaskImplementation}, or if
+     *         the earliest execution is <code>null</code>
+     */
+    public void schedule(final String beanName, final Object payload, final Date earliestExecution,
+            final String key) {
         if (earliestExecution == null) {
             throw new IllegalArgumentException("No earliest execution given for task '" + beanName + "'.");
         }
         final String serializedPayload = this.taskImplementation(beanName).serializePayloadObj(payload);
-        this.persistence.persist(beanName, serializedPayload, earliestExecution);
+        this.persistence.persist(beanName, serializedPayload, earliestExecution, key);
+    }
+
+    /**
+     * Removes all tasks of a bean name and key that no worker has claimed yet.
+     *
+     * @param beanName the bean name of the {@link TaskImplementation}
+     * @param key the key the tasks were scheduled with
+     * @return the number of removed tasks
+     * @throws UnsupportedOperationException if the {@link TaskPersistence} cannot remove tasks
+     */
+    public int remove(final String beanName, final String key) {
+        return this.persistence.remove(beanName, key);
     }
 
     /**

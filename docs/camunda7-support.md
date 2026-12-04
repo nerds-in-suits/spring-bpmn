@@ -13,8 +13,8 @@ The module only translates between the API and the engine; gaps of the engine ar
 - Authorization: not supported.
 - Batch: not supported.
 - Condition: not supported, the engine has no conditional start events (#201).
-- Decision Definition: not supported, the engine has no DMN.
-- Decision Requirements Definition: not supported, the engine has no DMN.
+- Decision Definition: not supported (#232).
+- Decision Requirements Definition: not supported (#232).
 - Deployment: `POST /deployment/create` deploys BPMN files if `spring.bpmn.rest.deployment-enabled` is `true` (`DeploymentAdapter`).
   Duplicate filtering is always on, the response has no deployment id, and other resources, tenants and activation times are not supported.
   The other endpoints are not supported, because the engine has no deployments.

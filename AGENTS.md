@@ -15,9 +15,9 @@ No Maven wrapper; the only runnable `@SpringBootApplication` main class is in `s
 | `spring-bpmn` | `de.nemeses.spring:spring-bpmn` | The BPMN engine and its repository API. |
 | `spring-bpmn-camunda7` | `de.nemeses.spring:spring-bpmn-camunda7` | Camunda 7 REST API on the engine (adapters, interfaces generated from the OpenAPI specification). |
 | `spring-bpmn-demo` | `de.nemeses.spring:spring-bpmn-demo` | Runnable demo application (executable jar), not a library. |
+| `spring-bpmn-dmn` | `de.nemeses.spring:spring-bpmn-dmn` | DMN decisions: registration, evaluation and their repository API. |
 | `spring-bpmn-repository-jpa` | `de.nemeses.spring:spring-bpmn-repository-jpa` | JPA implementation of the repository API. |
 | `spring-tasks` | `de.nemeses.spring:spring-tasks` | Task scheduling and execution API and core. |
-| `spring-tasks-jms` | `de.nemeses.spring:spring-tasks-jms` | JMS `TaskPersistence`. |
 | `spring-tasks-jpa` | `de.nemeses.spring:spring-tasks-jpa` | JPA `TaskPersistence`. |
 
 **Read `ARCHITECTURE.md` first** for module responsibilities, dependency directions and key types.

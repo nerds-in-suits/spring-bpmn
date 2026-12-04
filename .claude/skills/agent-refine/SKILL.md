@@ -1,6 +1,7 @@
 ---
 name: agent-refine
 description: Fetch all open GitHub issues labelled "agent-refine" and start one agent per issue to make its description more precise, add an implementation sketch, and ask open questions in the issue; never creates branches or PRs. Use when the user runs /agent-refine or asks to refine the agent-refine-labelled issues.
+model: claude-sonnet-5-5
 ---
 
 # Work through `agent-refine`-labelled GitHub issues
@@ -27,7 +28,7 @@ If no issue has the verdict `work`, report that and stop.
 
 ## 2. Start one agent per issue
 
-Spawn one Agent per remaining issue, all in a single message so they run in parallel. Use `subagent_type: "general-purpose"` and `isolation: "worktree"` so each agent reads the code in its own checkout. Do not do the issue work in this session.
+Spawn one Agent per remaining issue, all in a single message so they run in parallel. Use `subagent_type: "general-purpose"`, `model: "opus"` (Opus 5.5) and `isolation: "worktree"` so each agent reads the code in its own checkout. Do not do the issue work in this session.
 
 The agent's name (the Agent `description`) must start with the issue id: `#N refine <short title>`, e.g. `#124 refine REST security`.
 

@@ -17,12 +17,25 @@ public class RecordingTaskPersistence implements TaskPersistence {
 
     @Override
     public void persist(final String beanName, final String payload, final Date earliestExecution) {
-        this.persisted.add(new Recorded(beanName, payload));
+        this.persist(beanName, payload, earliestExecution, null);
+    }
+
+    @Override
+    public void persist(final String beanName, final String payload, final Date earliestExecution,
+            final String key) {
+        this.persisted.add(new Recorded(beanName, payload, earliestExecution, key));
+    }
+
+    @Override
+    public int remove(final String beanName, final String key) {
+        final int before = this.persisted.size();
+        this.persisted.removeIf(task -> task.beanName().equals(beanName) && key.equals(task.key()));
+        return before - this.persisted.size();
     }
 
     @Override
     public void persistWaiting(final String beanName, final String payload, final String event) {
-        this.persisted.add(new Recorded(beanName, payload));
+        this.persisted.add(new Recorded(beanName, payload, null, null));
     }
 
     /**
@@ -49,7 +62,9 @@ public class RecordingTaskPersistence implements TaskPersistence {
      *
      * @param beanName the task bean name
      * @param payload the serialized payload
+     * @param earliestExecution the earliest execution time
+     * @param key the key to remove the task by
      */
-    public record Recorded(String beanName, String payload) {
+    public record Recorded(String beanName, String payload, Date earliestExecution, String key) {
     }
 }

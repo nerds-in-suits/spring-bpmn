@@ -1,0 +1,188 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  XJC bindings for the DMN 1.6 schemas.
+  - DMN16, DMNDI15, DC and DI each have their own namespace and package.
+  - The "t" prefix of the type names in DMN16.xsd is dropped (tDecision -> Decision).
+    tList becomes ListType to avoid java.util.List.
+-->
+<jaxb:bindings version="3.0"
+               xmlns:jaxb="https://jakarta.ee/xml/ns/jaxb"
+               xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="/xsd:schema">
+        <jaxb:schemaBindings><jaxb:package name="de.nemeses.spring.bpmn.dmn.model.dmn16"/></jaxb:schemaBindings>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMNDI15.xsd" node="/xsd:schema">
+        <jaxb:schemaBindings><jaxb:package name="de.nemeses.spring.bpmn.dmn.model.dmndi"/></jaxb:schemaBindings>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DC.xsd" node="/xsd:schema">
+        <jaxb:schemaBindings><jaxb:package name="de.nemeses.spring.bpmn.dmn.model.dc"/></jaxb:schemaBindings>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DI.xsd" node="/xsd:schema">
+        <jaxb:schemaBindings><jaxb:package name="de.nemeses.spring.bpmn.dmn.model.di"/></jaxb:schemaBindings>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tArtifact']">
+        <jaxb:class name="Artifact"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tAssociation']">
+        <jaxb:class name="Association"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tAuthorityRequirement']">
+        <jaxb:class name="AuthorityRequirement"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tBinding']">
+        <jaxb:class name="Binding"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tBusinessContextElement']">
+        <jaxb:class name="BusinessContextElement"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tBusinessKnowledgeModel']">
+        <jaxb:class name="BusinessKnowledgeModel"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tChildExpression']">
+        <jaxb:class name="ChildExpression"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tConditional']">
+        <jaxb:class name="Conditional"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tContext']">
+        <jaxb:class name="Context"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tContextEntry']">
+        <jaxb:class name="ContextEntry"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tDMNElement']">
+        <jaxb:class name="DMNElement"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tDMNElementReference']">
+        <jaxb:class name="DMNElementReference"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tDRGElement']">
+        <jaxb:class name="DRGElement"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tDecision']">
+        <jaxb:class name="Decision"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tDecisionRule']">
+        <jaxb:class name="DecisionRule"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tDecisionService']">
+        <jaxb:class name="DecisionService"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tDecisionTable']">
+        <jaxb:class name="DecisionTable"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tDefinitions']">
+        <jaxb:class name="Definitions"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tElementCollection']">
+        <jaxb:class name="ElementCollection"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tExpression']">
+        <jaxb:class name="Expression"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tFilter']">
+        <jaxb:class name="Filter"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tFor']">
+        <jaxb:class name="For"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tFunctionDefinition']">
+        <jaxb:class name="FunctionDefinition"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tFunctionItem']">
+        <jaxb:class name="FunctionItem"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tGroup']">
+        <jaxb:class name="Group"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tImport']">
+        <jaxb:class name="Import"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tImportedValues']">
+        <jaxb:class name="ImportedValues"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tInformationItem']">
+        <jaxb:class name="InformationItem"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tInformationRequirement']">
+        <jaxb:class name="InformationRequirement"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tInputClause']">
+        <jaxb:class name="InputClause"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tInputData']">
+        <jaxb:class name="InputData"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tInvocable']">
+        <jaxb:class name="Invocable"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tInvocation']">
+        <jaxb:class name="Invocation"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tItemDefinition']">
+        <jaxb:class name="ItemDefinition"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tIterator']">
+        <jaxb:class name="Iterator"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tKnowledgeRequirement']">
+        <jaxb:class name="KnowledgeRequirement"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tKnowledgeSource']">
+        <jaxb:class name="KnowledgeSource"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tList']">
+        <jaxb:class name="ListType"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tLiteralExpression']">
+        <jaxb:class name="LiteralExpression"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tNamedElement']">
+        <jaxb:class name="NamedElement"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tOrganizationUnit']">
+        <jaxb:class name="OrganizationUnit"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tOutputClause']">
+        <jaxb:class name="OutputClause"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tPerformanceIndicator']">
+        <jaxb:class name="PerformanceIndicator"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tQuantified']">
+        <jaxb:class name="Quantified"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tRelation']">
+        <jaxb:class name="Relation"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tRuleAnnotation']">
+        <jaxb:class name="RuleAnnotation"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tRuleAnnotationClause']">
+        <jaxb:class name="RuleAnnotationClause"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tTextAnnotation']">
+        <jaxb:class name="TextAnnotation"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tTypedChildExpression']">
+        <jaxb:class name="TypedChildExpression"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:complexType[@name='tUnaryTests']">
+        <jaxb:class name="UnaryTests"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:simpleType[@name='tAssociationDirection']">
+        <jaxb:typesafeEnumClass name="AssociationDirection"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:simpleType[@name='tBuiltinAggregator']">
+        <jaxb:typesafeEnumClass name="BuiltinAggregator"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:simpleType[@name='tDecisionTableOrientation']">
+        <jaxb:typesafeEnumClass name="DecisionTableOrientation"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:simpleType[@name='tFunctionKind']">
+        <jaxb:typesafeEnumClass name="FunctionKind"/>
+    </jaxb:bindings>
+    <jaxb:bindings schemaLocation="../resources/xsd/dmn/DMN16.xsd" node="//xsd:simpleType[@name='tHitPolicy']">
+        <jaxb:typesafeEnumClass name="HitPolicy"/>
+    </jaxb:bindings>
+</jaxb:bindings>
