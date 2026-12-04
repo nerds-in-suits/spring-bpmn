@@ -69,8 +69,9 @@ public record BpmnRestProperties(
      * @param readDefinitions {@code GET /process-definitions/**}; Camunda {@code GET /process-definition/**} and
      *            {@code GET /deployment/**} ({@code read-definitions}).
      * @param deploy {@code POST /process-definitions}; Camunda {@code POST /deployment/create} ({@code deploy}).
-     * @param readInstances {@code GET /process-instances/**} and {@code GET /user-tasks/**}; Camunda
-     *            {@code GET /process-instance/**} and {@code GET /task/**} ({@code read-instances}).
+     * @param readInstances {@code GET /process-instances/**}, {@code GET /statistics} and
+     *            {@code GET /user-tasks/**}; Camunda {@code GET /process-instance/**} and
+     *            {@code GET /task/**} ({@code read-instances}).
      * @param startInstance {@code POST /process-instances}; Camunda {@code POST /process-definition/{id}/start} and
      *            its variants by key ({@code start-instance}).
      * @param updateVariables {@code PATCH}, {@code PUT} and {@code DELETE} of

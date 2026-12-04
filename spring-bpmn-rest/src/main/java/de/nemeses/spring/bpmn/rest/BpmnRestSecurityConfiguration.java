@@ -94,7 +94,8 @@ class BpmnRestSecurityConfiguration {
                     BpmnRestSecurityConfiguration.require(requests.requestMatchers(HttpMethod.POST,
                             base + "/process-definitions"), authority.deploy());
                     BpmnRestSecurityConfiguration.require(requests.requestMatchers(HttpMethod.GET,
-                            base + "/process-instances/**", base + "/user-tasks/**"), authority.readInstances());
+                            base + "/process-instances/**", base + "/statistics", base + "/user-tasks/**"),
+                            authority.readInstances());
                     BpmnRestSecurityConfiguration.require(requests.requestMatchers(HttpMethod.POST,
                             base + "/process-instances"), authority.startInstance());
                     for (final HttpMethod method : List.of(HttpMethod.PATCH, HttpMethod.PUT, HttpMethod.DELETE)) {

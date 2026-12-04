@@ -3,6 +3,7 @@ package de.nemeses.spring.tasks.jpa;
 import java.time.Duration;
 import java.util.Date;
 import java.util.List;
+import java.util.OptionalLong;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -152,6 +153,27 @@ class JpaTaskPersistenceTest {
 
         Assertions.assertEquals(0, this.persistence.deliver("nobody"));
         Assertions.assertNull(this.execution("never"));
+    }
+
+    @Test
+    void testCountDue() {
+        Assertions.assertEquals(OptionalLong.of(0), this.persistence.countDue());
+        final Date due = new Date(System.currentTimeMillis() - 1000L);
+        this.persistence.persist("due", null, due);
+        this.persistence.persist("due", null, due);
+        this.persistence.persist("due", null, due);
+        this.persistence.persist("never", null, null);
+        this.persistence.persist("future", null, new Date(System.currentTimeMillis() + 3_600_000L));
+        this.persistence.persistWaiting("waiting", null, "event");
+        Assertions.assertEquals(OptionalLong.of(3), this.persistence.countDue());
+
+        // claims two tasks (spring.tasks.jpa.max-results)
+        this.next().complete();
+        Assertions.assertEquals(OptionalLong.of(1), this.persistence.countDue());
+        this.next().complete();
+
+        this.persistence.deliver("event");
+        Assertions.assertEquals(OptionalLong.of(2), this.persistence.countDue());
     }
 
     @Test
