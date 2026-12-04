@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- as saved by Camunda Modeler for Camunda 7, without diagram -->
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+    xmlns:camunda="http://camunda.org/schema/1.0/bpmn" xmlns:modeler="http://camunda.org/schema/modeler/1.0"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_1"
+    targetNamespace="http://bpmn.io/schema/bpmn" exporter="Camunda Modeler" exporterVersion="5.30.0"
+    modeler:executionPlatform="Camunda Platform" modeler:executionPlatformVersion="7.24.0">
+  <bpmn:process id="camunda7-parent" name="Parent process" isExecutable="true" camunda:historyTimeToLive="180">
+    <bpmn:startEvent id="start"/>
+    <bpmn:serviceTask id="collect" name="Collect" camunda:asyncBefore="true"
+        camunda:delegateExpression="${collector}">
+      <bpmn:multiInstanceLoopCharacteristics isSequential="true" camunda:collection="${items}"
+          camunda:elementVariable="item">
+        <bpmn:completionCondition xsi:type="bpmn:tFormalExpression">${nrOfCompletedInstances/nrOfInstances &gt;= 0.6}</bpmn:completionCondition>
+      </bpmn:multiInstanceLoopCharacteristics>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="gateway" default="other"/>
+    <bpmn:callActivity id="call" name="Call" calledElement="camunda7-child">
+      <bpmn:extensionElements>
+        <camunda:in businessKey="#{execution.processBusinessKey}"/>
+        <camunda:in source="collected" target="input"/>
+        <camunda:out source="input" target="output"/>
+      </bpmn:extensionElements>
+      <bpmn:incoming>large</bpmn:incoming>
+      <bpmn:outgoing>f4</bpmn:outgoing>
+    </bpmn:callActivity>
+    <bpmn:callActivity id="callWithoutMapping" calledElement="camunda7-child"/>
+    <bpmn:endEvent id="end"/>
+    <bpmn:sequenceFlow id="f1" sourceRef="start" targetRef="collect"/>
+    <bpmn:sequenceFlow id="f2" sourceRef="collect" targetRef="gateway"/>
+    <bpmn:sequenceFlow id="other" sourceRef="gateway" targetRef="end"/>
+    <bpmn:sequenceFlow id="large" sourceRef="gateway" targetRef="call">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">#{amount &gt; 5}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f4" sourceRef="call" targetRef="callWithoutMapping"/>
+    <bpmn:sequenceFlow id="f5" sourceRef="callWithoutMapping" targetRef="end"/>
+  </bpmn:process>
+</bpmn:definitions>

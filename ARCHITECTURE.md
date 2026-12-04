@@ -60,6 +60,8 @@ Package-private helpers are listed when they hold engine behaviour.
 
 - `api.*Api`, `model.*`: Spring MVC interfaces (one per endpoint group) and models generated at build time from `org.camunda.bpm:camunda-engine-rest-openapi`; every default method throws `Camunda7NotImplementedException`.
 - `Camunda7AutoConfiguration`: registers the adapters in a servlet web application with a `ProcessEngineService` and prefixes their paths with `spring.bpmn.camunda7.base-path`; fails the startup without Spring Security like `BpmnRestAutoConfiguration`.
+- `Camunda7BpmnAutoConfiguration`: registers `Camunda7BpmnPreProcessor`, also without web server.
+- `Camunda7BpmnPreProcessor`: transforms Camunda 7 process definitions to the dialect of the engine with an XSLT stylesheet.
 - `Camunda7ExceptionHandler`: maps the exceptions of the adapters to RFC 9457 problem details like `BpmnRestExceptionHandler`.
 - `Camunda7NotImplementedException`: `501 Not Implemented` problem detail naming the endpoint and what of it is not implemented.
 - `Camunda7Properties`: the `spring.bpmn.camunda7.*` settings.
