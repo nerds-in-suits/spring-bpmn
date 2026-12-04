@@ -48,6 +48,14 @@ class ConditionEvaluatorTest {
     }
 
     @Test
+    void evaluatesExpressionText() throws ProcessEngineException {
+        Assertions.assertEquals(4, this.evaluator.value("text", "amount + 1", VARIABLES));
+        Assertions.assertThrows(ProcessEngineException.class, () -> this.evaluator.value("text", " ", VARIABLES));
+        Assertions.assertThrows(ProcessEngineException.class,
+                () -> this.evaluator.value("text", "T(java.lang.Runtime)", VARIABLES));
+    }
+
+    @Test
     void usesFormalExpressionLanguageBeforeDefault() throws ProcessEngineException {
         final FormalExpression spel = new FormalExpression();
         spel.setLanguage(ConditionEvaluator.SPEL_LANGUAGE);
