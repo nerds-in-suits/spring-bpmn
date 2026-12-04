@@ -45,6 +45,20 @@
   <main>
     <p class="error" x-show="error" x-text="error"></p>
 
+    <!-- start a process instance, from the definitions and the instances page -->
+    <dialog id="start-dialog" x-ref="startDialog" aria-labelledby="start-title" @close="start.definition = null">
+      <form @submit.prevent="confirmStart()">
+        <h2 id="start-title">Start <span x-text="start.definition"></span></h2>
+        <label for="start-variables">Variables (JSON object)</label>
+        <textarea id="start-variables" x-model="start.variables" rows="8" cols="60" spellcheck="false"></textarea>
+        <p class="error" x-show="start.error" x-text="start.error"></p>
+        <p class="buttons">
+          <button type="button" @click="$refs.startDialog.close()">Cancel</button>
+          <button type="submit" :disabled="start.busy">Confirm</button>
+        </p>
+      </form>
+    </dialog>
+
     <!-- process definitions -->
     <section x-show="route.page === 'definitions'">
       <div class="heading">
@@ -84,25 +98,15 @@
           <tr x-show="definitions.length === 0"><td colspan="5">No process definitions.</td></tr>
         </tbody>
       </table>
-
-      <!-- start a process instance -->
-      <dialog id="start-dialog" x-ref="startDialog" aria-labelledby="start-title" @close="start.definition = null">
-        <form @submit.prevent="confirmStart()">
-          <h2 id="start-title">Start <span x-text="start.definition"></span></h2>
-          <label for="start-variables">Variables (JSON object)</label>
-          <textarea id="start-variables" x-model="start.variables" rows="8" cols="60" spellcheck="false"></textarea>
-          <p class="error" x-show="start.error" x-text="start.error"></p>
-          <p class="buttons">
-            <button type="button" @click="$refs.startDialog.close()">Cancel</button>
-            <button type="submit" :disabled="start.busy">Confirm</button>
-          </p>
-        </form>
-      </dialog>
     </section>
 
     <!-- process instances -->
     <section x-show="route.page === 'instances'">
-      <h1>Process instances</h1>
+      <div class="heading">
+        <h1>Process instances</h1>
+        <button type="button" class="start" x-show="selectedDefinition" @click="openStart(selectedDefinition)"
+          :title="'Start ' + selectedDefinition" :aria-label="'Start ' + selectedDefinition">&#9654;</button>
+      </div>
       <form class="filters" @submit.prevent>
         <label>Process definition
           <select @change="filter('definition', $event.target.value)">
