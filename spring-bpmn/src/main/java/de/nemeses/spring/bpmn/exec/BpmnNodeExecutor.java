@@ -138,6 +138,8 @@ public class BpmnNodeExecutor extends JsonPayloadTaskImplementation<UUID> {
      * instance is pending; if the instance was started by a call activity, triggers a {@value #BEAN_NAME} task for the
      * waiting call activity step of the parent instance. Inside a sub-process it only completes its step (see
      * below).</li>
+     * <li>{@code endEvent} with {@code terminateEventDefinition}: first completes all pending steps of the instance, or
+     * of the sub-process it is in.</li>
      * <li>embedded {@code subProcess}: reaching it creates its step and triggers each start event inside it, with the
      * sub-process step as {@link ProcessStep#parentStepId() parent}; the sub-process step stays pending. Steps inside
      * it are created with the same parent. When no child step of the sub-process step is pending any more, a task is

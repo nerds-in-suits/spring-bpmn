@@ -22,6 +22,8 @@ import jakarta.jms.TextMessage;
  * A queue cannot hold a message back without delivery time, so tasks without earliest execution are rejected.
  * For the same reason, and because a sent message cannot be updated, tasks waiting for an event and delivering events
  * are rejected with {@link UnsupportedOperationException}; received tasks never waited for an event.
+ * A sent message cannot be removed either, so the key of a task is ignored and removing tasks is rejected with
+ * {@link UnsupportedOperationException}.
  * Received tasks are acknowledged, and so removed, on {@link TaskInfo#complete()} and on
  * {@link TaskInfo#fail(Exception)}; failed tasks are not redelivered.
  */
@@ -81,6 +83,15 @@ public class JmsTaskPersistence implements TaskPersistence {
     @Override
     public int deliver(final String event) {
         throw new UnsupportedOperationException("JMS cannot deliver event " + event + " to waiting tasks");
+    }
+
+    /**
+     * Not supported: a sent JMS message cannot be removed.
+     * @throws UnsupportedOperationException always.
+     */
+    @Override
+    public int remove(final String beanName, final String key) {
+        throw new UnsupportedOperationException("JMS cannot remove tasks " + beanName + " with key " + key);
     }
 
     @Override

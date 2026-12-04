@@ -80,6 +80,15 @@ class JmsTaskPersistenceTest {
     }
 
     @Test
+    void testKeyIsIgnoredAndRemovingRejected() throws Exception {
+        this.persistence.persist("keyed", "1", new Date(), "key");
+        Assertions.assertThrows(UnsupportedOperationException.class, () -> this.persistence.remove("keyed", "key"));
+        final TaskPersistence.TaskInfo task = this.persistence.next();
+        Assertions.assertEquals("keyed", task.beanName());
+        task.complete();
+    }
+
+    @Test
     void testFailRemovesTask() throws Exception {
         this.persistence.persist("failed", "1", new Date());
         this.persistence.persist("second", "2", new Date());

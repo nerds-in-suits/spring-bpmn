@@ -25,6 +25,31 @@ public interface TaskPersistence {
     void persist(String beanName, String payload, Date earliestExecution);
 
     /**
+     * Like {@link #persist(String, String, Date)}, with a key by which the task can be removed
+     * ({@link #remove(String, String)}).
+     * The default ignores the key, for backends that cannot remove tasks.
+     * @param beanName the TaskImplementation bean name to execute.
+     * @param payload optional additional payload (preferably as Json string).
+     * @param earliestExecution the earliest execution time.
+     * @param key the key of the task, <code>null</code> for none; several tasks may have the same key.
+     */
+    default void persist(final String beanName, final String payload, final Date earliestExecution,
+            final String key) {
+        this.persist(beanName, payload, earliestExecution);
+    }
+
+    /**
+     * Removes all tasks of the given bean name and key that no worker has claimed yet.
+     * @param beanName the TaskImplementation bean name of the tasks.
+     * @param key the key the tasks were persisted with.
+     * @return the number of removed tasks.
+     * @throws UnsupportedOperationException if the backend cannot remove tasks (the default).
+     */
+    default int remove(final String beanName, final String key) {
+        throw new UnsupportedOperationException("Cannot remove tasks " + beanName + " with key " + key);
+    }
+
+    /**
      * Persists the given task waiting for an event; it is not executed before that event is delivered.
      * @param beanName the TaskImplementation bean name to execute.
      * @param payload optional additional payload (preferably as Json string).
