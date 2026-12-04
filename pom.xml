@@ -28,7 +28,6 @@
         <module>conventions</module>
         <module>spring-tasks</module>
         <module>spring-tasks-jpa</module>
-        <module>spring-tasks-jms</module>
         <module>spring-bpmn-repository-jpa</module>
         <module>spring-bpmn</module>
         <module>spring-bpmn-dmn</module>
@@ -91,11 +90,6 @@
             <dependency>
                 <groupId>de.nemeses.spring</groupId>
                 <artifactId>spring-tasks-jpa</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>de.nemeses.spring</groupId>
-                <artifactId>spring-tasks-jms</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
