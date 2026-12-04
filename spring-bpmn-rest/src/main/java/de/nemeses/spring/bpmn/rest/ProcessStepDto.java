@@ -23,6 +23,9 @@ import de.nemeses.spring.bpmn.repository.ProcessStep;
  * @param errorDate the time executing the step failed the last time, {@code null} if it never failed
  * @param errorMessage the message of the last failure, {@code null} if there is none
  * @param errorStackTrace the stack trace of the last failure with all its causes, {@code null} if it never failed
+ * @param childInstanceId the id of the process instance started by a {@code callActivity} step, else {@code null}
+ * @param childFailed whether the child instance is running and waits for a failed step, which may be a step of one of
+ *            its own child instances; {@code false} if there is no child instance
  */
 public record ProcessStepDto(
         UUID id,
@@ -38,14 +41,19 @@ public record ProcessStepDto(
         Instant endDate,
         Instant errorDate,
         String errorMessage,
-        String errorStackTrace) {
+        String errorStackTrace,
+        UUID childInstanceId,
+        boolean childFailed) {
 
     /**
      * @param step a step
      * @param node its flow node, {@code null} if the node is not in the model
+     * @param childInstanceId the id of the process instance started by the step, {@code null} if there is none
+     * @param childFailed whether that process instance has failed
      * @return its response
      */
-    static ProcessStepDto from(final ProcessStep step, final ProcessNodes.Node node) {
+    static ProcessStepDto from(final ProcessStep step, final ProcessNodes.Node node, final UUID childInstanceId,
+            final boolean childFailed) {
         return new ProcessStepDto(
                 step.id(),
                 step.nodeId(),
@@ -60,6 +68,8 @@ public record ProcessStepDto(
                 Dates.instant(step.endDate()),
                 Dates.instant(step.errorDate()),
                 step.errorMessage(),
-                step.errorStackTrace());
+                step.errorStackTrace(),
+                childInstanceId,
+                childFailed);
     }
 }

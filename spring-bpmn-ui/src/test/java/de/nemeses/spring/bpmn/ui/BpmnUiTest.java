@@ -197,11 +197,13 @@ class BpmnUiTest {
                 .andExpect(MockMvcResultMatchers.content().string(Matchers.containsString(
                         "<span class=\"state failed\">failed</span>")))
                 .andExpect(MockMvcResultMatchers.content().string(Matchers.containsString(
-                        "x-text=\"step.errorStackTrace\"")));
+                        "x-text=\"step.errorStackTrace\"")))
+                .andExpect(MockMvcResultMatchers.content().string(Matchers.containsString(
+                        ":href=\"instanceLink(step.childInstanceId)\"")));
         this.mvc.perform(MockMvcRequestBuilders.get("/bpmn-ui/app.js"))
                 .andExpect(MockMvcResultMatchers.status().isOk())
                 .andExpect(MockMvcResultMatchers.content().string(Matchers.containsString(
-                        "return step.state === 'running' && step.errorDate ? 'failed' : step.state;")))
+                        "return step.state === 'running' && (step.errorDate || step.childFailed) ? 'failed' : step.state;")))
                 .andExpect(MockMvcResultMatchers.content().string(Matchers.containsString(
                         "canvas.addMarker(element, 'step-failed');")));
         this.mvc.perform(MockMvcRequestBuilders.get("/bpmn-ui/app.css"))

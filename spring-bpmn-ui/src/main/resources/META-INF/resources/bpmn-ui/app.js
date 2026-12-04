@@ -22,6 +22,7 @@
  * The footer shows the number of running processes and due tasks (see loadStatistics).
  * A pending step whose execution failed is shown as failed, in red in the diagram, with its error in the steps table
  * (see stepState and markSteps).
+ * A call activity step links to its child instance and is also shown as failed while the child has failed.
  */
 document.addEventListener('alpine:init', () => {
   // the bpmn-js viewer and the id of the instance it shows; kept out of the Alpine data, which would proxy them
@@ -445,12 +446,12 @@ document.addEventListener('alpine:init', () => {
     },
 
     /**
-     * @return the state shown for step: failed if it is pending (running) and its execution failed, so it waits for a
-     *         retry or a fix; else its state, running or finished. A finished step keeps the error of an earlier
+     * @return the state shown for step: failed if it is pending (running) and its execution or its child instance
+     *         failed, so it waits for a retry or a fix; else its state, running or finished. A finished step keeps the error of an earlier
      *         failed attempt, which the steps table shows, but is not failed.
      */
     stepState(step) {
-      return step.state === 'running' && step.errorDate ? 'failed' : step.state;
+      return step.state === 'running' && (step.errorDate || step.childFailed) ? 'failed' : step.state;
     },
 
     /** GETs JSON; rejects with the detail of a problem response. */

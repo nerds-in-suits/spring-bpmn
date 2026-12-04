@@ -195,6 +195,7 @@ Package-private helpers are listed when they hold engine behaviour.
 - `ProcessDefinitionController`: `/process-definitions`, addressed by name; lists the latest versions with instance counts, reads versions and BPMN XML, deploys BPMN documents if enabled; no deletion.
 - `ProcessInstanceController`: `/process-instances`; pages, reads and starts instances, serves the BPMN XML of their definition version and lists their steps, filtered and sorted, with the node type from the model.
 - `ProcessNodes`: reads the type (BPMN element name) and name of the flow nodes of a definition from the `ProcessDefinitionModelCache`.
+- `ProcessStepReader`: reads the steps of an instance for the REST API, with the child instance of a call activity step and whether it has failed.
 - `ProcessVariableController`: `/process-instances/{id}/variables`; reads, merges, replaces, sets and removes the variables of a running instance through `ProcessEngineService.updateVariables`, without locking the instance.
 - `StatisticsController`: `/statistics`; counts the running process instances and the due tasks (`TaskService.countDue`).
 - `UserTaskController`: `/user-tasks`; lists and completes the open user tasks of an instance through `ProcessEngineService`.

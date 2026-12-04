@@ -49,8 +49,9 @@ import de.nemeses.spring.bpmn.repository.ProcessStep;
  * step then runs under the parent's lock and finds the child through
  * {@link ProcessInstanceRepository#retrieveChild}. The step is skipped while the child is still running.
  * <p>
- * Not handled yet: a child that fails or never ends leaves the parent waiting, and ending a parent does not end its
- * children.
+ * A technical failure stays in the child: the parent does not fail and keeps waiting until the child has recovered and
+ * ended, without timeout. Nothing is stored on the parent; whoever shows the call step looks up the state of the child
+ * through {@link ProcessInstanceRepository#retrieveChild}. Ending a parent does not end its children (#118).
  */
 @Component
 class CallActivityInvoker implements Invoker<CallActivity> {
