@@ -1,6 +1,7 @@
 ---
 name: refresh-demo
 description: Switch to the main branch, stop the running spring-bpmn demo application, pull main from origin, rebuild all modules without tests using parallel threads, and start the demo again in the background. Use when the user runs /refresh-demo or asks to refresh, update or restart the demo with the latest code.
+model: claude-sonnet-5-5
 ---
 
 # Refresh the demo application
