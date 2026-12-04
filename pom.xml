@@ -31,6 +31,7 @@
         <module>spring-tasks-jms</module>
         <module>spring-bpmn-repository-jpa</module>
         <module>spring-bpmn</module>
+        <module>spring-bpmn-dmn</module>
         <module>spring-bpmn-rest</module>
         <module>spring-bpmn-camunda7</module>
         <module>spring-bpmn-ui</module>
@@ -100,6 +101,11 @@
             <dependency>
                 <groupId>de.nemeses.spring</groupId>
                 <artifactId>spring-bpmn-repository-jpa</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>de.nemeses.spring</groupId>
+                <artifactId>spring-bpmn-dmn</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>

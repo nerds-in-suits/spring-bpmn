@@ -19,6 +19,10 @@
         </dependency>
         <dependency>
             <groupId>de.nemeses.spring</groupId>
+            <artifactId>spring-bpmn-dmn</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>de.nemeses.spring</groupId>
             <artifactId>spring-bpmn-repository-jpa</artifactId>
         </dependency>
         <dependency>

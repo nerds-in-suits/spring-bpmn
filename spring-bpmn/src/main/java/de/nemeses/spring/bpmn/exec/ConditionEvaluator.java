@@ -106,9 +106,23 @@ public class ConditionEvaluator {
             throw new ProcessEngineException("The " + description + " uses expression language '" + language
                     + "', which is not supported; use " + SPEL_LANGUAGE + ".");
         }
-        final String text = ConditionEvaluator.text(expression);
+        return this.value(description, ConditionEvaluator.text(expression), variables);
+    }
+
+    /**
+     * Evaluates the text of an expression that is known to be SpEL, with the same restrictions.
+     *
+     * @param description what the expression is, for error messages
+     * @param text the expression, not wrapped in <code>${...}</code>
+     * @param variables the variables visible to the expression
+     * @return the value of the expression, may be {@code null}
+     * @throws ProcessEngineException if the expression is empty or invalid or cannot be evaluated (e.g. unknown
+     *             variable)
+     */
+    public Object value(final String description, final String text, final Map<String, Object> variables)
+            throws ProcessEngineException {
         try {
-            if (text.isEmpty()) {
+            if (text.isBlank()) {
                 throw new ProcessEngineException("The " + description + " is empty.");
             }
             final Map<String, Object> root = Collections.unmodifiableMap(variables);

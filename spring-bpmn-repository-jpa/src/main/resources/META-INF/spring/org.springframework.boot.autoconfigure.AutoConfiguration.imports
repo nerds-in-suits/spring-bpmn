@@ -1,1 +1,2 @@
+de.nemeses.spring.bpmn.dmn.repository.jpa.JpaDmnRepositoryAutoConfiguration
 de.nemeses.spring.bpmn.repository.jpa.JpaBpmnRepositoryAutoConfiguration
