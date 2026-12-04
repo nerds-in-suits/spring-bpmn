@@ -3,7 +3,9 @@ package de.nemeses.spring.bpmn;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
+import java.util.Collection;
 import java.util.List;
+import java.util.stream.Stream;
 
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
@@ -14,6 +16,7 @@ import javax.xml.validation.SchemaFactory;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.annotation.AnnotationAwareOrderComparator;
 import org.springframework.stereotype.Component;
 import org.w3c.dom.Document;
 import org.xml.sax.SAXException;
@@ -48,7 +51,7 @@ public class BpmnParser {
 
     private final JAXBContext context;
     private final Schema schema;
-    private final List<BpmnPreProcessor> preProcessors;
+    private final Collection<? extends BpmnPreProcessor> preProcessors;
     private final DocumentBuilderFactory documentBuilderFactory;
 
     /**
@@ -62,15 +65,21 @@ public class BpmnParser {
 
     @Autowired
     BpmnParser(final ObjectProvider<BpmnPreProcessor> preProcessors) throws BpmnParseException {
-        this(preProcessors.orderedStream().toList());
+        // also respects @Order on @Bean methods, which is not visible on the instances
+        this(preProcessors.orderedStream());
     }
 
     /**
-     * @param preProcessors the preprocessors, applied in the given order to every document
+     * @param preProcessors the preprocessors, applied to every document in the order of
+     *            {@link org.springframework.core.Ordered} or {@link org.springframework.core.annotation.Order}
      * @throws BpmnParseException if the JAXB context or the BPMN schema cannot be loaded
      */
-    public BpmnParser(final List<? extends BpmnPreProcessor> preProcessors) throws BpmnParseException {
-        this.preProcessors = List.copyOf(preProcessors);
+    public BpmnParser(final Collection<? extends BpmnPreProcessor> preProcessors) throws BpmnParseException {
+        this(preProcessors.stream().sorted(AnnotationAwareOrderComparator.INSTANCE));
+    }
+
+    private BpmnParser(final Stream<? extends BpmnPreProcessor> orderedPreProcessors) throws BpmnParseException {
+        this.preProcessors = orderedPreProcessors.toList();
         this.documentBuilderFactory = BpmnParser.createDocumentBuilderFactory();
         try {
             this.context = JAXBContext.newInstance(CONTEXT_PATH, BpmnParser.class.getClassLoader());
