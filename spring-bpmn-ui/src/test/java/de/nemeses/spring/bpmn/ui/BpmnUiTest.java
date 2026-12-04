@@ -69,6 +69,18 @@ class BpmnUiTest {
     }
 
     @Test
+    void testInstancesPageCanStartSelectedDefinition() throws Exception {
+        this.mvc.perform(MockMvcRequestBuilders.get("/bpmn-ui/index.html"))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(MockMvcResultMatchers.content().string(Matchers.containsString(
+                        "x-show=\"selectedDefinition\" @click=\"openStart(selectedDefinition)\"")));
+        this.mvc.perform(MockMvcRequestBuilders.get("/bpmn-ui/app.js"))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(MockMvcResultMatchers.content().string(
+                        Matchers.containsString("get selectedDefinition()")));
+    }
+
+    @Test
     void testEntryPageCanUploadDefinition() throws Exception {
         this.mvc.perform(MockMvcRequestBuilders.get("/bpmn-ui/index.html"))
                 .andExpect(MockMvcResultMatchers.status().isOk())

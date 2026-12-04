@@ -7,6 +7,7 @@
  *   #/instances/{id}?state=&type=&sort=&direction=                  one instance with its diagram and steps
  *
  * The play button of a process definition asks for the variables in a dialog, starts an instance and shows it.
+ * The instances page has the same button while it is filtered by an existing definition (see selectedDefinition).
  * The variables of a running instance are edited in a table and saved with one PATCH (see saveVariables).
  * The Upload button (only if config.json says deploymentEnabled) deploys the BPMN file chosen in the file picker.
  * Filters and sorting are passed to the REST API as query parameters; the URL of the API comes from config.json.
@@ -559,6 +560,12 @@ document.addEventListener('alpine:init', () => {
       } catch (e) {
         this.error = e.message;
       }
+    },
+
+    /** @return the name of the definition the instances are filtered by; null without filter or if it does not exist */
+    get selectedDefinition() {
+      const name = this.route.query.definition;
+      return this.definitions.some((definition) => definition.name === name) ? name : null;
     },
 
     /** Opens the dialog that asks for the variables to start an instance of the process definition. */
