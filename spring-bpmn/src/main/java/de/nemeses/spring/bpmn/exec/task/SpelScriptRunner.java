@@ -62,7 +62,7 @@ class SpelScriptRunner {
      * @throws ProcessEngineException if the script format is not supported or a statement is invalid, not allowed or
      *             fails
      */
-    void execute(final ScriptTask task, final NodeContext context) throws ProcessEngineException {
+    void execute(final ScriptTask task, final BpmnNodeContext context) throws ProcessEngineException {
         final String format = task.getScriptFormat();
         if (format != null && !ConditionEvaluator.SPEL_LANGUAGE.equals(format.strip())) {
             throw new ProcessEngineException("Script task '" + task.getId() + "' uses script format '" + format
@@ -167,9 +167,9 @@ class SpelScriptRunner {
      */
     private static final class ScriptVariables extends AbstractMap<String, Object> {
 
-        private final NodeContext context;
+        private final BpmnNodeContext context;
 
-        ScriptVariables(final NodeContext context) {
+        ScriptVariables(final BpmnNodeContext context) {
             this.context = context;
         }
 

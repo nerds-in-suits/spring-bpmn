@@ -95,6 +95,8 @@ Package-private helpers are listed when they hold engine behaviour.
 
 ### `de.nemeses.spring.bpmn.dmn.exec` (module `spring-bpmn-dmn`)
 
+- `BusinessRuleTaskInvoker`: executes a `businessRuleTask` by evaluating the decision named by `spring:decision` through the `TaskRunner` of the engine; registered by `DmnAutoConfiguration` if there is a `TaskRunner`.
+- `DataMapping`: the validated `ioSpecification` and data associations of a `businessRuleTask`.
 - `DecisionEvaluation`: one evaluation of a decision with the decisions it requires.
 - `DecisionService`: public entry to evaluate the latest version of a decision by name.
 - `DecisionTableEvaluation`: matches the rules of a decision table and applies its hit policy.
@@ -150,7 +152,7 @@ Package-private helpers are listed when they hold engine behaviour.
 - `task.ManualTaskInvoker`: passes a `manualTask` through like a plain `task`.
 - `task.ScriptTaskInvoker`, `task.ServiceTaskInvoker`, `task.TaskInvoker`: execute `scriptTask`, `serviceTask` and plain `task`.
 - `task.SpelScriptRunner`: runs the SpEL script of a `scriptTask`.
-- `task.TaskRunner`: runs the work of a task (with its loop) and stores the variables it changed.
+- `task.TaskRunner`: runs the work of a task (with its loop) and stores the variables it changed; public for the `BusinessRuleTaskInvoker` of `spring-bpmn-dmn`.
 - `task.UserTaskInvoker`: creates a `userTask` step without task and, when `ProcessEngineService.completeUserTask` executes it, merges the given variables, completes it and selects its flows.
 
 ### `de.nemeses.spring.bpmn.model.*` (module `spring-bpmn`, generated)

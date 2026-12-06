@@ -13,7 +13,7 @@ Do not invent Camunda-like APIs to fill a gap.
 |----------|---------|---------|
 | ![adHocSubProcess](notation/adHocSubProcess.svg) | `adHocSubProcess` | not supported (#77) |
 | ![boundaryEvent](notation/boundaryEvent.svg) | `boundaryEvent` | not supported (#61) |
-| ![businessRuleTask](notation/businessRuleTask.svg) | `businessRuleTask` | not supported (#67) |
+| ![businessRuleTask](notation/businessRuleTask.svg) | `businessRuleTask` | supported with `spring-bpmn-dmn` (`dmn.exec.BusinessRuleTaskInvoker`, `DecisionService`) |
 | ![callActivity](notation/callActivity.svg) | `callActivity` | supported (`CallActivityInvoker`) |
 | ![complexGateway](notation/complexGateway.svg) | `complexGateway` | not supported (#57) |
 | ![endEvent](notation/endEvent.svg) | `endEvent` | supported without event definition and with `terminateEventDefinition` (`EndEventInvoker`); message and signal (#200), error, escalation and compensate (#61, #90) and cancel (#77) definitions are not supported |
@@ -38,6 +38,13 @@ Do not invent Camunda-like APIs to fill a gap.
 
 ## Element details
 
+- `businessRuleTask`: evaluates the latest version of the DMN decision named by the extension attribute `spring:decision`.
+  Inputs and result are mapped with the `ioSpecification` and its `dataInputAssociation`s and `dataOutputAssociation`s, whose process variables are declared as `dataObject`, `dataObjectReference` or `property`; an association may have a SpEL `transformation`.
+  The decision sees only the inputs, each under the name of its `dataInput`; a missing variable fails the step unless the input is in `optionalInputRefs`.
+  The single `dataOutput` receives the result; a `null` result removes the target variable.
+  Standard and multi-instance loops run like those of a `serviceTask`.
+  `assignment`s, several input or output sets and "while executing" inputs or outputs fail the step; a missing input does not wait until it exists.
+  Without `spring-bpmn-dmn` on the classpath the step fails like for any unsupported element.
 - `callActivity`: a wait state: reaching it starts the latest definition named by the local part of `calledElement` as a child instance whose `ProcessInstance.parentStep()` is the call step.
   When the child ends, the call step runs, passes the variables back, completes and takes its outgoing flows like any activity.
   Without mapping, all variables are copied in and merged back; any `spring:in`/`spring:out` extension element (`source`, `target`) makes both directions explicit.

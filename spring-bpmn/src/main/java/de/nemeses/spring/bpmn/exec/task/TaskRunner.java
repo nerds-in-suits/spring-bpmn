@@ -4,6 +4,7 @@ import java.util.Map;
 
 import org.springframework.stereotype.Component;
 
+import de.nemeses.spring.bpmn.exec.BpmnNodeContext;
 import de.nemeses.spring.bpmn.exec.NodeExecution;
 import de.nemeses.spring.bpmn.exec.ProcessEngineException;
 import de.nemeses.spring.bpmn.model.bpmn20.Activity;
@@ -14,11 +15,14 @@ import de.nemeses.spring.bpmn.repository.ProcessInstanceRepository;
 /**
  * Runs the work of a task for the task invokers: once, or per iteration of its standard loop (through the
  * {@link ActivityLoop}), each iteration seeing the variables as changed by the previous ones, and stores the variables
- * changed through its {@link NodeContext} ({@link ProcessInstanceRepository#updateVariables}, once after the last
+ * changed through its {@link BpmnNodeContext} ({@link ProcessInstanceRepository#updateVariables}, once after the last
  * iteration and only if something changed).
+ * <p>
+ * Public for the task invokers of other modules, e.g. the one of the {@code businessRuleTask} in
+ * {@code spring-bpmn-dmn}.
  */
 @Component
-class TaskRunner {
+public class TaskRunner {
 
     private final ProcessInstanceRepository instances;
     private final ActivityLoop loops;
@@ -35,7 +39,7 @@ class TaskRunner {
      * @return the variables including the changes of the task
      * @throws ProcessEngineException if the loop is not supported, the work failed or the variables cannot be stored
      */
-    Map<String, Object> run(final Activity activity, final NodeExecution execution, final Body body)
+    public Map<String, Object> run(final Activity activity, final NodeExecution execution, final Body body)
             throws ProcessEngineException {
         try {
             final ProcessInstance instance = execution.instance();
@@ -79,12 +83,12 @@ class TaskRunner {
      * One execution of the work of a task.
      */
     @FunctionalInterface
-    interface Body {
+    public interface Body {
 
         /**
          * @param context the context of the node, receives the changed variables
          * @throws ProcessEngineException if the work failed
          */
-        void execute(NodeContext context) throws ProcessEngineException;
+        void execute(BpmnNodeContext context) throws ProcessEngineException;
     }
 }
