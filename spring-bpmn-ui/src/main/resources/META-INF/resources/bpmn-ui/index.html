@@ -36,7 +36,8 @@
     <strong>BPMN</strong>
     <nav>
       <a href="#/definitions" :class="{ active: route.page === 'definitions' }">Process definitions</a>
-      <a href="#/instances" :class="{ active: route.page !== 'definitions' }">Process instances</a>
+      <a href="#/instances" :class="{ active: route.page.startsWith('instance') }">Process instances</a>
+      <a href="#/user-tasks" :class="{ active: route.page === 'user-tasks' }">User tasks</a>
     </nav>
     <span class="loading" x-show="loading">Loading&hellip;</span>
     <a class="logout" :href="logoutPath" x-show="logoutPath">Log out</a>
@@ -156,10 +157,68 @@
       <p class="pager">
         <button type="button" :disabled="instances.page === 0"
           @click="navigate({ page: String(instances.page - 1) })">Previous</button>
-        <span x-text="'Page ' + (instances.page + 1) + ' of ' + (lastPage + 1) + ' (' + instances.total
+        <span x-text="'Page ' + (instances.page + 1) + ' of ' + (lastPage(instances) + 1) + ' (' + instances.total
           + ' instances)'"></span>
-        <button type="button" :disabled="instances.page >= lastPage"
+        <button type="button" :disabled="instances.page >= lastPage(instances)"
           @click="navigate({ page: String(instances.page + 1) })">Next</button>
+      </p>
+    </section>
+
+    <!-- open user tasks of all running instances -->
+    <section x-show="route.page === 'user-tasks'">
+      <h1>User tasks</h1>
+      <form class="filters" @submit.prevent>
+        <label>Process definition
+          <select @change="filter('definition', $event.target.value)">
+            <option value="" :selected="!route.query.definition">all</option>
+            <template x-for="definition in definitions" :key="definition.name">
+              <option :value="definition.name" :selected="route.query.definition === definition.name"
+                x-text="definition.name"></option>
+            </template>
+          </select>
+        </label>
+      </form>
+      <!-- the API sorts by the columns with a sort button in their header; the task name is not sortable -->
+      <table>
+        <thead>
+          <tr>
+            <th :aria-sort="ariaSort('task')">
+              <button type="button" class="sort" @click="sortBy('task')">Task<span aria-hidden="true"
+                x-text="sortMark('task')"></span></button>
+            </th>
+            <th :aria-sort="ariaSort('definition')">
+              <button type="button" class="sort" @click="sortBy('definition')">Process definition<span
+                aria-hidden="true" x-text="sortMark('definition')"></span></button>
+            </th>
+            <th>Process instance</th>
+            <th :aria-sort="ariaSort('startDate')">
+              <button type="button" class="sort" @click="sortBy('startDate')">Start date<span aria-hidden="true"
+                x-text="sortMark('startDate')"></span></button>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <template x-for="task in userTasks.items" :key="task.id">
+            <tr>
+              <td x-text="task.nodeName || task.nodeId" :title="task.nodeId"></td>
+              <td>
+                <a :href="instancesLink(task.processDefinition, '')" x-text="task.processDefinition"></a>
+                (version <span x-text="formatDate(task.processDefinitionCreatedDate)"></span>)
+              </td>
+              <td><a :href="instanceLink(task.processInstanceId)" x-text="task.processInstanceId"></a></td>
+              <td x-text="formatDate(task.startDate)"></td>
+            </tr>
+          </template>
+          <tr x-show="userTasks.items.length === 0"><td colspan="4">No open user tasks.</td></tr>
+        </tbody>
+      </table>
+      <p class="pager">
+        <button type="button" :disabled="userTasks.page === 0"
+          @click="navigate({ page: String(userTasks.page - 1) })">Previous</button>
+        <span x-text="'Page ' + (userTasks.page + 1) + ' of ' + (lastPage(userTasks) + 1) + ' (' + userTasks.total
+          + ' user tasks)'"></span>
+        <button type="button" :disabled="userTasks.page >= lastPage(userTasks)"
+          @click="navigate({ page: String(userTasks.page + 1) })">Next</button>
       </p>
     </section>
 
@@ -338,6 +397,8 @@
     <span x-show="statistics.runningInstances !== null">Running processes:
       <a href="#/instances?state=running" x-text="statistics.runningInstances"></a></span>
     <span x-show="statistics.dueTasks !== null">Due tasks: <span x-text="statistics.dueTasks"></span></span>
+    <span x-show="statistics.openUserTasks !== null">Open user tasks:
+      <a href="#/user-tasks" x-text="statistics.openUserTasks"></a></span>
   </footer>
 </body>
 </html>

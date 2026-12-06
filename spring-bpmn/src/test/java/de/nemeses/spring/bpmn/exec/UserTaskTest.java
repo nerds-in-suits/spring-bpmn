@@ -5,6 +5,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Assertions;
@@ -25,7 +26,9 @@ import de.nemeses.spring.bpmn.repository.ProcessDefinitionService;
 import de.nemeses.spring.bpmn.repository.ProcessInstance;
 import de.nemeses.spring.bpmn.repository.ProcessInstanceRepository;
 import de.nemeses.spring.bpmn.repository.ProcessStep;
+import de.nemeses.spring.bpmn.repository.ProcessStepPage;
 import de.nemeses.spring.bpmn.repository.ProcessStepRepository;
+import de.nemeses.spring.bpmn.repository.ProcessStepSort;
 import de.nemeses.spring.tasks.TaskConfiguration;
 import de.nemeses.spring.tasks.TaskException;
 import de.nemeses.spring.tasks.TaskPersistence;
@@ -50,12 +53,16 @@ class UserTaskTest {
     private int executed;
 
     private void define(final String flowElements) {
+        this.define("p", flowElements);
+    }
+
+    private void define(final String name, final String flowElements) {
         final String bpmnXml = "<definitions xmlns=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" id=\"d\""
-                + " targetNamespace=\"urn:t\"><process id=\"p\">" + flowElements + "</process></definitions>";
-        this.definitions.put("p", new ProcessDefinition() {
+                + " targetNamespace=\"urn:t\"><process id=\"" + name + "\">" + flowElements + "</process></definitions>";
+        this.definitions.put(name, new ProcessDefinition() {
             @Override
             public String name() {
-                return "p";
+                return name;
             }
 
             @Override
@@ -234,6 +241,56 @@ class UserTaskTest {
             this.runAll(context);
             Assertions.assertEquals(List.of("s", "sp", "ss", "u", "se", "e"), this.nodes(instance));
             Assertions.assertNotNull(this.current(instance).endDate());
+        });
+    }
+
+    /**
+     * Two instances of {@code p} wait in {@code approve}, one of {@code q} in {@code review} inside a sub-process;
+     * {@code q} also has a step at {@code approve}, which is no user task there.
+     */
+    @Test
+    void openUserTasksAcrossInstancesAreFilteredSortedAndPaged() {
+        this.define(UserTaskTest.APPROVAL);
+        this.define("q", "<startEvent id=\"s\"/><subProcess id=\"sp\"><startEvent id=\"ss\"/>"
+                + "<userTask id=\"review\"/><sequenceFlow id=\"g1\" sourceRef=\"ss\" targetRef=\"review\"/>"
+                + "</subProcess><intermediateThrowEvent id=\"approve\"/>"
+                + "<sequenceFlow id=\"f1\" sourceRef=\"s\" targetRef=\"sp\"/>");
+        this.withEngine(context -> {
+            final ProcessEngineService engine = context.getBean(ProcessEngineService.class);
+            final ProcessInstance first = engine.startProcess("p", Map.of());
+            final ProcessInstance second = engine.startProcess("p", Map.of());
+            final ProcessInstance other = engine.startProcess("q", Map.of());
+            this.runAll(context);
+            this.steps.create(other.id(), "approve", null, null);
+
+            final ProcessStepPage all = engine.openUserTasks(null, ProcessStepSort.NODE_ID, true, 0, 10);
+            Assertions.assertEquals(3, all.total());
+            Assertions.assertEquals(List.of("approve", "approve", "review"),
+                    all.items().stream().map(ProcessStep::nodeId).toList());
+            Assertions.assertEquals(Set.of(first.id(), second.id()), Set.of(all.items().get(0).processInstanceId(),
+                    all.items().get(1).processInstanceId()));
+            Assertions.assertEquals(other.id(), all.items().get(2).processInstanceId());
+            Assertions.assertEquals(List.of("review", "approve", "approve"),
+                    engine.openUserTasks(null, ProcessStepSort.NODE_ID, false, 0, 10).items().stream()
+                            .map(ProcessStep::nodeId).toList());
+            Assertions.assertEquals(List.of(other.id()),
+                    engine.openUserTasks(null, ProcessStepSort.PROCESS_DEFINITION, false, 0, 1).items().stream()
+                            .map(ProcessStep::processInstanceId).toList());
+
+            final ProcessStepPage page = engine.openUserTasks(null, ProcessStepSort.START_DATE, true, 2, 2);
+            Assertions.assertEquals(3, page.total());
+            Assertions.assertEquals(1, page.items().size());
+            final ProcessStepPage filtered = engine.openUserTasks("q", ProcessStepSort.START_DATE, true, 0, 10);
+            Assertions.assertEquals(1, filtered.total());
+            Assertions.assertEquals("review", filtered.items().getFirst().nodeId());
+            Assertions.assertEquals(0, engine.openUserTasks("missing", ProcessStepSort.START_DATE, true, 0, 10)
+                    .total());
+
+            engine.completeUserTask(engine.openUserTasks(first.id()).iterator().next().id(),
+                    Map.of("approved", true));
+            this.runAll(context);
+            Assertions.assertNotNull(this.current(first).endDate());
+            Assertions.assertEquals(2, engine.openUserTasks(null, ProcessStepSort.START_DATE, true, 0, 1).total());
         });
     }
 
