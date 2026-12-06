@@ -3,9 +3,6 @@ package de.nemeses.spring.bpmn.exec.event;
 import java.util.Collection;
 import java.util.Date;
 import java.util.List;
-import java.util.Objects;
-import java.util.UUID;
-import java.util.stream.Stream;
 
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -76,7 +73,7 @@ class EndEventInvoker implements Invoker<EndEvent> {
         if (definitions.isEmpty()) {
             execution.complete();
         } else {
-            execution.complete(EndEventInvoker.inScope(this.steps.steps(execution.instance().id()),
+            execution.complete(Interruption.inScope(this.steps.steps(execution.instance().id()),
                     execution.step().parentStepId())
                     .filter(step -> step.endDate() == null)
                     .map(ProcessStep::id)
@@ -86,17 +83,6 @@ class EndEventInvoker implements Invoker<EndEvent> {
             this.end(execution.instance(), node);
         }
         return List.of();
-    }
-
-    /**
-     * @param steps all steps of the instance
-     * @param scope the step of a sub-process, {@code null} for the top level
-     * @return the steps in that scope, each followed by the steps in its own scope
-     */
-    private static Stream<ProcessStep> inScope(final Collection<ProcessStep> steps, final UUID scope) {
-        return steps.stream()
-                .filter(step -> Objects.equals(scope, step.parentStepId()))
-                .flatMap(step -> Stream.concat(Stream.of(step), EndEventInvoker.inScope(steps, step.id())));
     }
 
     /**

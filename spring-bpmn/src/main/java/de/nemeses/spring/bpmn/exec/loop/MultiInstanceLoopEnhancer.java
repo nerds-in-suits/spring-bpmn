@@ -1,5 +1,6 @@
 package de.nemeses.spring.bpmn.exec.loop;
 
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 import de.nemeses.spring.bpmn.exec.ConditionEvaluator;
@@ -13,10 +14,16 @@ import de.nemeses.spring.bpmn.repository.ProcessStepRepository;
 
 /**
  * Enhances the invoker of every activity type with a {@link MultiInstanceLoop}, which runs the activities with
- * {@code multiInstanceLoopCharacteristics} once per instance and passes all other activities on unchanged.
+ * {@code multiInstanceLoopCharacteristics} once per instance and passes all other activities on unchanged. It is the
+ * first enhancer ({@value #ORDER}), so the loop wraps the invoker itself and other enhancers see the activity once,
+ * not once per instance.
  */
 @Component
+@Order(MultiInstanceLoopEnhancer.ORDER)
 class MultiInstanceLoopEnhancer implements InvokerEnhancer {
+
+    /** The {@code @Order} of this enhancer. */
+    static final int ORDER = 0;
 
     private final ProcessInstanceRepository instances;
     private final ProcessStepRepository steps;

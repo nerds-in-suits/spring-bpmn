@@ -13,7 +13,8 @@ import java.util.UUID;
  * step of the activity; {@link #loopCounter()} and {@link #loopItem()} hold the data of the loop.
  * <p>
  * If executing the step failed, {@link #errorDate()}, {@link #errorMessage()} and {@link #errorStackTrace()} describe
- * the last failure; they are kept when a later attempt succeeds, so the trail shows that the step failed.
+ * the last failure; they are kept when a later attempt succeeds, so the trail shows that the step failed. A step
+ * interrupted by a boundary event is completed with an error date and message, but without stack trace.
  */
 public interface ProcessStep {
 
@@ -81,7 +82,7 @@ public interface ProcessStep {
 
     /**
      * @return the stack trace of the last failure with all its causes, as printed by
-     *         {@link Throwable#printStackTrace()}, or {@code null} if the step never failed
+     *         {@link Throwable#printStackTrace()}, or {@code null} if the step never failed or was interrupted
      */
     String errorStackTrace();
 }

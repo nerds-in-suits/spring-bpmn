@@ -12,15 +12,15 @@ Do not invent Camunda-like APIs to fill a gap.
 | Notation | Element | Support |
 |----------|---------|---------|
 | ![adHocSubProcess](notation/adHocSubProcess.svg) | `adHocSubProcess` | not supported (#77) |
-| ![boundaryEvent](notation/boundaryEvent.svg) | `boundaryEvent` | not supported (#61) |
+| ![boundaryEvent](notation/boundaryEvent.svg) | `boundaryEvent` | supported with `timerEventDefinition` (`BoundaryTimerEnhancer`, `BoundaryTimerTask`, `BoundaryEventInvoker`); error (#235), message and signal (#236), escalation, compensate and conditional (#237) and cancel (#77) definitions are not supported |
 | ![businessRuleTask](notation/businessRuleTask.svg) | `businessRuleTask` | supported with `spring-bpmn-dmn` (`dmn.exec.BusinessRuleTaskInvoker`, `DecisionService`) |
 | ![callActivity](notation/callActivity.svg) | `callActivity` | supported (`CallActivityInvoker`) |
 | ![complexGateway](notation/complexGateway.svg) | `complexGateway` | not supported (#57) |
-| ![endEvent](notation/endEvent.svg) | `endEvent` | supported without event definition and with `terminateEventDefinition` (`EndEventInvoker`); message and signal (#200), error, escalation and compensate (#61, #90) and cancel (#77) definitions are not supported |
+| ![endEvent](notation/endEvent.svg) | `endEvent` | supported without event definition and with `terminateEventDefinition` (`EndEventInvoker`); message and signal (#200), error (#235), escalation and compensate (#237, #90) and cancel (#77) definitions are not supported |
 | ![eventBasedGateway](notation/eventBasedGateway.svg) | `eventBasedGateway` | not supported (#57) |
 | ![exclusiveGateway](notation/exclusiveGateway.svg) | `exclusiveGateway` | supported (`ExclusiveGatewayInvoker`, `FlowSelector`) |
 | ![inclusiveGateway](notation/inclusiveGateway.svg) | `inclusiveGateway` | not supported (#57) |
-| ![intermediateEvent](notation/intermediateEvent.svg) | `intermediateCatchEvent`, `intermediateThrowEvent` | not supported (#61) |
+| ![intermediateEvent](notation/intermediateEvent.svg) | `intermediateCatchEvent`, `intermediateThrowEvent` | `intermediateCatchEvent` supported with `timerEventDefinition` (`IntermediateCatchEventInvoker`); none and link (#234), message and signal (#236) and conditional (#237) events and all `intermediateThrowEvent`s are not supported |
 | ![manualTask](notation/manualTask.svg) | `manualTask` | supported (`ManualTaskInvoker`) |
 | ![multiInstanceLoopCharacteristics](notation/multiInstanceLoopCharacteristics.svg) | `multiInstanceLoopCharacteristics` | supported on `task`, `serviceTask` and `scriptTask` (`loop.MultiInstanceLoop`) |
 | ![parallelGateway](notation/parallelGateway.svg) | `parallelGateway` | supported (`ParallelGatewayInvoker`) |
@@ -38,6 +38,14 @@ Do not invent Camunda-like APIs to fill a gap.
 
 ## Element details
 
+- `boundaryEvent`: reaching its activity starts its timer, counted from that moment; a multi-instance activity has one timer per boundary event.
+  Its time is ISO 8601 or a SpEL expression in `${...}`, evaluated once when the activity is reached (`TimerEvaluator`).
+  If the activity completes first, the timer has no effect, and a boundary event gets a step only when its timer fires.
+  An interrupting event (`cancelActivity="true"`, the default) completes the activity step and all pending steps inside it, with an error date and a message naming the boundary event, and takes its own outgoing flows instead of those of the activity.
+  A non-interrupting event takes its outgoing flows, and the activity continues; only it may have a `timeCycle`, which stops when the activity ends.
+  An interrupting timer on a call activity, or on a sub-process with a pending call activity, fails on the activity step and the activity continues, because the called instance cannot be ended yet (#118).
+  A timer cannot interrupt code that is already running, so it is useful for activities that wait and for activities whose step has failed.
+  Every other event definition, and an invalid or forbidden time, fails the step that takes the flow to the activity.
 - `businessRuleTask`: evaluates the latest version of the DMN decision named by the extension attribute `spring:decision`.
   Inputs and result are mapped with the `ioSpecification` and its `dataInputAssociation`s and `dataOutputAssociation`s, whose process variables are declared as `dataObject`, `dataObjectReference` or `property`; an association may have a SpEL `transformation`.
   The decision sees only the inputs, each under the name of its `dataInput`; a missing variable fails the step unless the input is in `optionalInputRefs`.
@@ -57,6 +65,9 @@ Do not invent Camunda-like APIs to fill a gap.
   Other event definitions fail the step.
   If the instance was started by a call activity, its end resumes the waiting call step.
 - `exclusiveGateway`: takes the first non-default outgoing flow in document order without condition or with a true condition, else the `default` flow, and fails if there is none.
+- `intermediateCatchEvent`: a timer event waits in its pending step until its `timeDate`, or its `timeDuration` after the event was reached, then takes its outgoing flows.
+  Its time is ISO 8601 or a SpEL expression in `${...}`, evaluated once when the event is reached (`TimerEvaluator`).
+  A `timeDate` in the past is due at once; a `timeCycle`, an invalid time and every other event definition fail the step that takes the flow to the event.
 - `manualTask`: passed through like a plain `task`, without waiting; its standard and multi-instance loops run like those of a plain `task`.
 - `multiInstanceLoopCharacteristics`: one step per instance, below the pending step of the activity; parallel loops create all instance steps at once, sequential loops one after the other.
   The number of instances is `loopCardinality` (SpEL) or the size of the collection variable named by `loopDataInputRef`.
@@ -103,4 +114,5 @@ Do not invent Camunda-like APIs to fill a gap.
   From outside, `ProcessEngineService.updateVariables` merges or replaces the variables of a running instance in its own transaction without the instance lock, so it may interleave with executing steps.
 - Step failures: a step whose execution or commit fails rolls back, and its time, message and stack trace are recorded on the step (`BpmnNodeExecutor.failed`, `ProcessStep.errorMessage()`) and listed by `GET /process-instances/{id}/steps`.
   Only the last failure is kept, also after a later attempt succeeds.
+  A step interrupted by a boundary event is completed and gets an error date and message, but no stack trace.
   The UI marks the node of a pending step with a failure red in the diagram and shows the error of each step in its steps table.
