@@ -95,6 +95,18 @@ class JpaTaskPersistenceTest {
     }
 
     @Test
+    void testRemoveDeletesWaitingTasksOfKey() {
+        this.persistence.persistWaiting("keyed", null, "event", "key");
+        this.persistence.persistWaiting("keyed", null, "event", "otherKey");
+        this.persistence.persistWaiting("keyed", null, "event");
+
+        Assertions.assertEquals(1, this.persistence.remove("keyed", "key"));
+
+        Assertions.assertEquals(2, this.count("keyed"));
+        Assertions.assertEquals(2, this.persistence.deliver("event"));
+    }
+
+    @Test
     void testFailDeletes() {
         this.persistence.persist("failed", null, new Date());
 
