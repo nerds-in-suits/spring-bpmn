@@ -21,6 +21,7 @@ The verdicts encode these skip rules; say why an issue was skipped in the final 
 
 - `skip: blocked by #A,#B`: the issue is **blocked by** another issue that is still open (GitHub "Blocked by" relationship). Name the blocking issues in the summary.
 - `skip: waiting for user`: the last comment on the issue is from Claude (a question was asked or a refinement was posted) and the user has not replied since. Claude posts as the user's account, so Claude comments start with the prefix `🤖 Claude:`; treat comments starting with it as Claude's.
+  Adding the `agent-refine` label after Claude's last comment (GitHub timeline `labeled` event), e.g. relabelling an issue from `agent-implement` back to `agent-refine`, counts as the user's reply; Claude never changes labels.
 - `skip: waiting for user` also applies to an issue without comments whose body starts with `🤖 Claude:` and already has an `## Open questions` or `## Implementation plan` section: Claude created it already refined, and it waits for the user.
 - `work`: start a refining agent (section 2).
 

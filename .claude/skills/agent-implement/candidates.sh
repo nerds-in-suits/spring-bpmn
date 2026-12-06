@@ -9,7 +9,9 @@
 #   "skip: open PR #P"        its open PR waits for review.
 #   "close: merged PR #P"     a merged PR references it, but the issue is still open (housekeeping).
 #   "skip: branch <name>"     a branch feature/issue-N-* or bugfix/issue-N-* exists on origin without a PR.
-#   "skip: waiting for user"  the last comment is Claude's.
+#   "skip: waiting for user"  the last comment is Claude's, and the agent-implement label was not added after it;
+#                             the user adding the label after Claude's last comment (e.g. relabelling a refined issue
+#                             from agent-refine to agent-implement) counts as the user's reply.
 #   "work"                    start an implementing agent.
 # Then dumps the prompt data (title, URL, body, comments) of every issue with verdict "work" or "follow-up",
 # and the PR data (URL, branch) of every "merge" and "follow-up" verdict.
@@ -55,6 +57,13 @@ unresolved() {
     }' --jq '[.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not)] | length'
 }
 
+# Date of the last time label $2 was added to issue $1 (GitHub timeline "labeled" event); empty if never.
+# Claude never adds labels, so every such event is the user's.
+labelled() {
+  gh api --paginate "repos/{owner}/{repo}/issues/$1/timeline" \
+    --jq ".[] | select(.event == \"labeled\" and .label.name == \"$2\") | .created_at" | sort | tail -n 1
+}
+
 # Title, URL, body and comments of issue $1, ready to paste into the agent prompt.
 details() {
   gh issue view "$1" --json number,title,url,body,comments --jq '
@@ -62,13 +71,15 @@ details() {
     + ([.comments[] | "----- comment \(.createdAt)\n\(.body)\n"] | join(""))'
 }
 
-# One line per issue: number, last comment is Claude's, date of the last comment that is not Claude's ("-" if none), title.
+# One line per issue: number, last comment is Claude's, date of the last comment ("-" if none),
+# date of the last comment that is not Claude's ("-" if none), title.
 # No field may be empty: read collapses consecutive tabs.
 issues=$(gh issue list --label agent-implement --state open --limit 100 \
   --json number,title,comments --jq '
   .[] | [
     .number,
     ((.comments | last | .body // "") | startswith("🤖 Claude:")),
+    (.comments | last | .createdAt // "-"),
     ([.comments[] | select(.body | startswith("🤖 Claude:") | not)] | last | .createdAt // "-"),
     .title
   ] | map(tostring) | join("\t")')
@@ -82,7 +93,7 @@ branches=$(git ls-remote --heads origin 'refs/heads/feature/issue-*' 'refs/heads
 
 work=()
 prInfo=()
-while IFS=$'\t' read -r number lastClaude lastHuman title; do
+while IFS=$'\t' read -r number lastClaude lastComment lastHuman title; do
   verdict=""
   blocked=""
   if [[ "$refining" == *",$number,"* ]]; then
@@ -130,7 +141,8 @@ while IFS=$'\t' read -r number lastClaude lastHuman title; do
     verdict="skip: branch $branch"
   fi
 
-  if [ -z "$verdict" ] && [ "$lastClaude" = true ]; then
+  if [ -z "$verdict" ] && [ "$lastClaude" = true ] \
+      && ! [[ "$(labelled "$number" agent-implement)" > "$lastComment" ]]; then
     verdict="skip: waiting for user"
   fi
 
