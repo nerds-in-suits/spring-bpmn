@@ -9,7 +9,8 @@ import java.util.concurrent.CountDownLatch;
 import de.nemeses.spring.tasks.TaskPersistence;
 
 /**
- * Records persisted tasks instead of storing them.
+ * Records persisted tasks instead of storing them; delivering an event only sets the earliest execution of the
+ * recorded tasks waiting for it.
  */
 public class RecordingTaskPersistence implements TaskPersistence {
 
@@ -23,7 +24,7 @@ public class RecordingTaskPersistence implements TaskPersistence {
     @Override
     public void persist(final String beanName, final String payload, final Date earliestExecution,
             final String key) {
-        this.persisted.add(new Recorded(beanName, payload, earliestExecution, key));
+        this.persisted.add(new Recorded(beanName, payload, earliestExecution, key, null));
     }
 
     @Override
@@ -35,15 +36,32 @@ public class RecordingTaskPersistence implements TaskPersistence {
 
     @Override
     public void persistWaiting(final String beanName, final String payload, final String event) {
-        this.persisted.add(new Recorded(beanName, payload, null, null));
+        this.persistWaiting(beanName, payload, event, null);
+    }
+
+    @Override
+    public void persistWaiting(final String beanName, final String payload, final String event, final String key) {
+        this.persisted.add(new Recorded(beanName, payload, null, key, event));
     }
 
     /**
-     * Recorded tasks are never executed, so delivering an event makes no task due.
+     * Recorded tasks are never executed, so delivering an event only sets the earliest execution of the tasks waiting
+     * for it that have none yet.
      */
     @Override
     public int deliver(final String event) {
-        return 0;
+        synchronized (this.persisted) {
+            int delivered = 0;
+            for (int i = 0; i < this.persisted.size(); i++) {
+                final Recorded task = this.persisted.get(i);
+                if (event.equals(task.waitingFor()) && task.earliestExecution() == null) {
+                    this.persisted.set(i, new Recorded(task.beanName(), task.payload(), new Date(), task.key(),
+                            task.waitingFor()));
+                    delivered++;
+                }
+            }
+            return delivered;
+        }
     }
 
     @Override
@@ -64,7 +82,8 @@ public class RecordingTaskPersistence implements TaskPersistence {
      * @param payload the serialized payload
      * @param earliestExecution the earliest execution time
      * @param key the key to remove the task by
+     * @param waitingFor the event the task waits for, {@code null} for none
      */
-    public record Recorded(String beanName, String payload, Date earliestExecution, String key) {
+    public record Recorded(String beanName, String payload, Date earliestExecution, String key, String waitingFor) {
     }
 }

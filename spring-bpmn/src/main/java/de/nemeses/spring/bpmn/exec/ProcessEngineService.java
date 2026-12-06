@@ -31,6 +31,7 @@ import de.nemeses.spring.bpmn.repository.ProcessStep;
 import de.nemeses.spring.bpmn.repository.ProcessStepPage;
 import de.nemeses.spring.bpmn.repository.ProcessStepRepository;
 import de.nemeses.spring.bpmn.repository.ProcessStepSort;
+import de.nemeses.spring.tasks.TaskService;
 import jakarta.xml.bind.JAXBElement;
 
 /**
@@ -50,11 +51,15 @@ import jakarta.xml.bind.JAXBElement;
  * <p>
  * The variables of a running instance are changed from outside with {@link #updateVariables}.
  * <p>
+ * A message is delivered with {@link #deliverMessage} and a signal broadcast with {@link #broadcastSignal}: every task
+ * waiting for its event ({@link EventNames}) becomes due, e.g. the one of each message or signal start event of the
+ * latest version of a definition, which then starts an instance from that start event. Events carry no data.
+ * <p>
  * The {@link InvokerRegistry} is looked up when an instance is started and the {@link BpmnNodeExecutor} when a user
  * task is completed, because the invoker of {@code callActivity} depends on this service.
  */
 @Component
-@SuppressWarnings({ "PMD.CouplingBetweenObjects", "PMD.ExcessiveImports" }) // BPMN model, repositories, invokers, executor
+@SuppressWarnings({ "PMD.CouplingBetweenObjects", "PMD.ExcessiveImports" }) // BPMN model, repositories, invokers, executor, tasks
 public class ProcessEngineService {
 
     private final ProcessDefinitionService definitions;
@@ -63,16 +68,20 @@ public class ProcessEngineService {
     private final ProcessDefinitionModelCache models;
     private final ObjectProvider<InvokerRegistry> invokers;
     private final ObjectProvider<BpmnNodeExecutor> executor;
+    private final TaskService taskService;
 
+    @SuppressWarnings("PMD.ExcessiveParameterList") // injected by Spring only
     ProcessEngineService(final ProcessDefinitionService definitions, final ProcessInstanceRepository instances,
             final ProcessStepRepository steps, final ProcessDefinitionModelCache models,
-            final ObjectProvider<InvokerRegistry> invokers, final ObjectProvider<BpmnNodeExecutor> executor) {
+            final ObjectProvider<InvokerRegistry> invokers, final ObjectProvider<BpmnNodeExecutor> executor,
+            final TaskService taskService) {
         this.definitions = definitions;
         this.instances = instances;
         this.steps = steps;
         this.models = models;
         this.invokers = invokers;
         this.executor = executor;
+        this.taskService = taskService;
     }
 
     /**
@@ -169,6 +178,53 @@ public class ProcessEngineService {
         LoggerFactory.getLogger(this.getClass()).info("Started process instance {} of {} at start events {}",
                 instance.id(), definition.name(), startEvents.stream().map(StartEvent::getId).toList());
         return instance;
+    }
+
+    /**
+     * Delivers a message: every task waiting for it becomes due, in the caller's transaction or a new one. A message
+     * nobody waits for is dropped.
+     * <p>
+     * Each message start event of the latest version of a process definition waits for its message, so the message
+     * starts an instance of each such definition, without variables. The instances start asynchronously, so the
+     * result does not count them.
+     *
+     * @param messageId the id of the {@code message} root element that the message event definitions refer to
+     * @return the number of waiting tasks made due, {@code 0} if nothing waits for the message
+     * @throws ProcessEngineException if the id is blank or the task backend cannot deliver events
+     */
+    @Transactional(rollbackFor = ProcessEngineException.class)
+    public int deliverMessage(final String messageId) throws ProcessEngineException {
+        return this.deliver(EventNames.message(messageId), messageId);
+    }
+
+    /**
+     * Broadcasts a signal: every task waiting for it becomes due, in the caller's transaction or a new one. A signal
+     * nobody waits for is dropped.
+     * <p>
+     * Each signal start event of the latest version of a process definition waits for its signal, so the signal
+     * starts an instance of each such definition, without variables. The instances start asynchronously, so the
+     * result does not count them.
+     *
+     * @param signalId the id of the {@code signal} root element that the signal event definitions refer to
+     * @return the number of waiting tasks made due, {@code 0} if nothing waits for the signal
+     * @throws ProcessEngineException if the id is blank or the task backend cannot deliver events
+     */
+    @Transactional(rollbackFor = ProcessEngineException.class)
+    public int broadcastSignal(final String signalId) throws ProcessEngineException {
+        return this.deliver(EventNames.signal(signalId), signalId);
+    }
+
+    private int deliver(final String event, final String id) throws ProcessEngineException {
+        if (id == null || id.isBlank()) {
+            throw new ProcessEngineException("Cannot deliver an event without id.");
+        }
+        try {
+            final int delivered = this.taskService.deliver(event);
+            LoggerFactory.getLogger(this.getClass()).info("Event {} made {} waiting tasks due", event, delivered);
+            return delivered;
+        } catch (final UnsupportedOperationException e) {
+            throw new ProcessEngineException("Cannot deliver event '" + event + "'.", e);
+        }
     }
 
     /**

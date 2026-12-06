@@ -124,6 +124,7 @@ Package-private helpers are listed when they hold engine behaviour.
 - `BpmnNodeImplementation`: application code bound to a `serviceTask` by bean name.
 - `ConditionEvaluator`: evaluates `conditionExpression`s and loop conditions as SpEL.
 - `EventDefinitions`: finds the start events of a process or sub-process and the event definitions of an event.
+- `EventNames`: builds the event names `bpmn:message:<id>` and `bpmn:signal:<id>` of messages and signals, identified by the id of their root element, for the waiting tasks of `TaskService`.
 - `FlowSelector`: selects the outgoing sequence flows of a node.
 - `Invoker`: triggers (`trigger()`, when a node is reached: creates its steps and schedules their tasks) and executes (`execute()`, runs a pending step) the flow nodes of one type (`nodeType()`, exact class); at most one bean per type. The implementations live in the sub-packages below.
 - `InvokerEnhancer`: wraps invokers in another `Invoker` of the same node type where needed (e.g. a loop around an activity); all enhancer beans are injected into `InvokerRegistry`, which passes every invoker through each of them.
@@ -132,7 +133,7 @@ Package-private helpers are listed when they hold engine behaviour.
 - `NodeTrigger`: how an `Invoker` reaches its node (instance, incoming flow, scope, loop data); creates and schedules steps and triggers other nodes.
 - `ProcessDefinitionModelCache`: keeps the parsed BPMN document of each process definition, keyed by name and creation date, held softly; used by `ProcessEngineService` and `BpmnNodeExecutor` instead of parsing `bpmnXml` again.
 - `ProcessEngineException`: checked exception of all engine operations.
-- `ProcessEngineService`: public entry to start process instances (at the start events without event definition, or at a given one), to list (per instance, or paged across all running instances) and complete their open user tasks and to update their variables (merge or replace, without the instance lock).
+- `ProcessEngineService`: public entry to start process instances (at the start events without event definition, or at a given one), to deliver messages and broadcast signals (`deliverMessage`, `broadcastSignal`), to list (per instance, or paged across all running instances) and complete their open user tasks and to update their variables (merge or replace, without the instance lock).
 - `ProcessNavigator`: finds flow nodes and sequence flows in a process, including nested sub-processes.
 - `StepTransactions`: runs the execution of a step in a transaction of the application's transaction manager.
 - `SubProcessScopes`: triggers the target nodes of the flows taken in their scope and schedules leaving embedded sub-processes.
@@ -140,7 +141,8 @@ Package-private helpers are listed when they hold engine behaviour.
 ### `de.nemeses.spring.bpmn.exec.*` invokers (module `spring-bpmn`)
 
 - `call.CallActivityInvoker`: starts and resumes `callActivity` steps and maps variables to and from the child instance.
-- `event.EndEventInvoker`: completes an `endEvent` (a terminate end event with all pending steps of its scope), ends the instance and resumes a waiting call activity step.
+- `event.EndEventInvoker`: completes an `endEvent` (a terminate end event with all pending steps of its scope, a message or signal end event after delivering its event), ends the instance and resumes a waiting call activity step.
+- `event.EventStartTask`: the `eventStartTask` task bean; lets the message and signal start events of a newly registered definition version wait for their events and starts instances from them.
 - `event.StartEventInvoker`: takes all outgoing flows of a `startEvent`.
 - `event.TimerSchedule`: calculates the occurrences of a `timerEventDefinition`.
 - `event.TimerStartTask`: the `timerStartTask` task bean; schedules the timer start events of a newly registered definition version and starts instances from them.
@@ -220,9 +222,9 @@ Package-private helpers are listed when they hold engine behaviour.
 - `TaskConfiguration`: `@SpringBootConfiguration` that imports `TaskService` explicitly (no component scan) and enables `TaskProperties`.
 - `TaskException`: a task failed.
 - `TaskImplementation`: a task type, as a Spring bean referenced by its bean name; `failed()` handles the failure of its task, which is not retried.
-- `TaskPersistence`: stores tasks and hands due ones to the workers (`next()`, `TaskInfo.complete()`, `TaskInfo.fail()`, both remove the task); a task without earliest execution is not executed; a task stored by `persistWaiting` waits for an event until `deliver(event)` makes it due now (`TaskInfo.waitingFor()`); unclaimed tasks stored with a key can be removed, if the backend supports it.
+- `TaskPersistence`: stores tasks and hands due ones to the workers (`next()`, `TaskInfo.complete()`, `TaskInfo.fail()`, both remove the task); a task without earliest execution is not executed; a task stored by `persistWaiting` waits for an event until `deliver(event)` makes it due now (`TaskInfo.waitingFor()`); unclaimed tasks stored with a key, also waiting ones, can be removed, if the backend supports it.
 - `TaskProperties`: the `spring.tasks.*` settings.
-- `TaskService`: public entry (`trigger`, `schedule`, `remove` by key, `waitFor` an event, `deliver` an event, which carries only its name); a `SmartLifecycle` running the worker pool; looks up the `TaskImplementation` beans by name in the bean factory when needed, so task beans may depend on it.
+- `TaskService`: public entry (`trigger`, `schedule`, `remove` by key, `waitFor` an event, optionally with a key, `deliver` an event, which carries only its name); a `SmartLifecycle` running the worker pool; looks up the `TaskImplementation` beans by name in the bean factory when needed, so task beans may depend on it.
 
 ### `de.nemeses.spring.tasks.jpa` (module `spring-tasks-jpa`)
 

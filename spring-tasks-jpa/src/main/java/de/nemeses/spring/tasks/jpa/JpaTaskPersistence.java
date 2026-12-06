@@ -100,8 +100,15 @@ public class JpaTaskPersistence implements TaskPersistence {
     @Override
     @Transactional
     public void persistWaiting(final String beanName, final String payload, final String event) {
-        LoggerFactory.getLogger(this.getClass()).debug("Persisting task {} waiting for event {}", beanName, event);
-        this.entityManager.persist(new TaskEntity(beanName, payload, null, event, null));
+        this.persistWaiting(beanName, payload, event, null);
+    }
+
+    @Override
+    @Transactional
+    public void persistWaiting(final String beanName, final String payload, final String event, final String key) {
+        LoggerFactory.getLogger(this.getClass()).debug("Persisting task {} waiting for event {} with key {}",
+                beanName, event, key);
+        this.entityManager.persist(new TaskEntity(beanName, payload, null, event, key));
     }
 
     @Override
