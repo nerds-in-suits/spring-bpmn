@@ -29,6 +29,7 @@ The verdicts encode these rules, checked in this order; say why an issue was ski
 - `close: merged PR #P`: housekeeping, see section 4.
 - `skip: branch <name>`: a branch `feature/issue-<number>-*` / `bugfix/issue-<number>-*` exists on `origin` without a PR.
 - `skip: waiting for user`: the last comment on the issue is from Claude (a question was asked) and the user has not replied since. Claude posts as the user's account, so Claude comments start with the prefix `🤖 Claude:`; treat comments starting with it as Claude's.
+  Adding the `agent-implement` label after Claude's last comment (GitHub timeline `labeled` event), e.g. relabelling a refined issue from `agent-refine` to `agent-implement`, counts as the user's reply; Claude never changes labels.
 - `work`: start an implementing agent (section 2).
 
 If no issue has the verdict `work`, `follow-up`, `merge` or `close`, report that and stop.
