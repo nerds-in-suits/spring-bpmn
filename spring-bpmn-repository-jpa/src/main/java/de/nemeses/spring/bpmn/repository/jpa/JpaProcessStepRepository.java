@@ -2,18 +2,25 @@ package de.nemeses.spring.bpmn.repository.jpa;
 
 import java.util.Collection;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import de.nemeses.spring.bpmn.repository.DefinitionNodes;
 import de.nemeses.spring.bpmn.repository.NoSuchProcessInstanceException;
 import de.nemeses.spring.bpmn.repository.NoSuchProcessStepException;
 import de.nemeses.spring.bpmn.repository.ProcessStep;
+import de.nemeses.spring.bpmn.repository.ProcessStepPage;
 import de.nemeses.spring.bpmn.repository.ProcessStepRepository;
+import de.nemeses.spring.bpmn.repository.ProcessStepSort;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.criteria.CriteriaBuilder;
 
 /**
  * JPA backed {@link ProcessStepRepository} (table {@code spring_bpmn_process_step}). Pending steps are always queried
@@ -89,6 +96,42 @@ public class JpaProcessStepRepository implements ProcessStepRepository {
                 + " where s.instanceId = :instanceId and s.end is null", Long.class)
                 .setParameter("instanceId", instanceId)
                 .getSingleResult();
+    }
+
+    /**
+     * Runs one criteria query for the page and one for the total count ({@link PendingStepCriteria}), matching the
+     * definition versions by the id of their {@link ProcessDefinitionEntity}.
+     *
+     * @param nodes definition versions retrieved from the {@link JpaProcessDefinitionService}
+     * @throws IllegalArgumentException if a definition is not stored by the {@link JpaProcessDefinitionService}
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public ProcessStepPage queryPending(final Collection<DefinitionNodes> nodes, final ProcessStepSort sort,
+            final boolean ascending, final int offset, final int limit) {
+        final Map<UUID, Collection<String>> byDefinition = new HashMap<>();
+        for (final DefinitionNodes entry : nodes) {
+            if (!(entry.definition() instanceof final ProcessDefinitionEntity definition)
+                    || definition.getId() == null) {
+                throw new IllegalArgumentException("Process definition '" + entry.definition().name()
+                        + "' is not stored in the JPA repository.");
+            }
+            byDefinition.merge(definition.getId(), entry.nodeIds(),
+                    (a, b) -> Stream.concat(a.stream(), b.stream()).toList());
+        }
+        if (byDefinition.isEmpty()) {
+            return new ProcessStepPage(List.of(), 0);
+        }
+        final CriteriaBuilder builder = this.entityManager.getCriteriaBuilder();
+        final List<ProcessStepEntity> items = this.entityManager
+                .createQuery(PendingStepCriteria.items(builder, byDefinition, sort, ascending))
+                .setFirstResult(offset)
+                .setMaxResults(limit)
+                .getResultList();
+        final long total = this.entityManager
+                .createQuery(PendingStepCriteria.total(builder, byDefinition))
+                .getSingleResult();
+        return new ProcessStepPage(List.copyOf(items), total);
     }
 
     @Override

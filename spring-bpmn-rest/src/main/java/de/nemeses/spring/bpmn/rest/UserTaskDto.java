@@ -3,6 +3,7 @@ package de.nemeses.spring.bpmn.rest;
 import java.time.Instant;
 import java.util.UUID;
 
+import de.nemeses.spring.bpmn.repository.ProcessDefinition;
 import de.nemeses.spring.bpmn.repository.ProcessStep;
 
 /**
@@ -10,6 +11,8 @@ import de.nemeses.spring.bpmn.repository.ProcessStep;
  *
  * @param id the id of the step, used to complete the task
  * @param processInstanceId the id of the process instance
+ * @param processDefinition the name of the process definition of the instance
+ * @param processDefinitionCreatedDate the creation date of the definition version the instance was started from
  * @param nodeId the id of the {@code userTask}
  * @param nodeName the name of the {@code userTask}, {@code null} if it has none
  * @param parentStepId the step of the enclosing sub-process or multi-instance activity, {@code null} at top level
@@ -20,6 +23,8 @@ import de.nemeses.spring.bpmn.repository.ProcessStep;
 public record UserTaskDto(
         UUID id,
         UUID processInstanceId,
+        String processDefinition,
+        Instant processDefinitionCreatedDate,
         String nodeId,
         String nodeName,
         UUID parentStepId,
@@ -29,13 +34,16 @@ public record UserTaskDto(
 
     /**
      * @param step a pending user task step
+     * @param definition the definition version of its instance
      * @param node its flow node, {@code null} if the node is not in the model
      * @return its response
      */
-    static UserTaskDto from(final ProcessStep step, final ProcessNodes.Node node) {
+    static UserTaskDto from(final ProcessStep step, final ProcessDefinition definition, final ProcessNodes.Node node) {
         return new UserTaskDto(
                 step.id(),
                 step.processInstanceId(),
+                definition.name(),
+                Dates.instant(definition.createdDate()),
                 step.nodeId(),
                 node == null ? null : node.name(),
                 step.parentStepId(),

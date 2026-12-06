@@ -18,14 +18,18 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import de.nemeses.spring.bpmn.repository.DefinitionNodes;
 import de.nemeses.spring.bpmn.repository.NoSuchProcessDefinitionException;
 import de.nemeses.spring.bpmn.repository.NoSuchProcessInstanceException;
 import de.nemeses.spring.bpmn.repository.NoSuchProcessStepException;
+import de.nemeses.spring.bpmn.repository.ProcessDefinition;
 import de.nemeses.spring.bpmn.repository.ProcessDefinitionService;
 import de.nemeses.spring.bpmn.repository.ProcessInstance;
 import de.nemeses.spring.bpmn.repository.ProcessInstanceRepository;
 import de.nemeses.spring.bpmn.repository.ProcessStep;
+import de.nemeses.spring.bpmn.repository.ProcessStepPage;
 import de.nemeses.spring.bpmn.repository.ProcessStepRepository;
+import de.nemeses.spring.bpmn.repository.ProcessStepSort;
 
 /**
  *
@@ -166,8 +170,61 @@ class JpaProcessStepRepositoryTest {
         Assertions.assertTrue(this.repository.steps(UUID.randomUUID()).isEmpty());
     }
 
+    /**
+     * Definition {@code a} has two versions: {@code task} is a wanted node only in the old one, {@code review} only in
+     * the latest one; definition {@code b} has the wanted node {@code approve}.
+     */
     @Test
-    void testPendingIgnoresStepsCompletedByOtherTransaction() throws NoSuchProcessInstanceException {
+    void testQueryPendingAcrossInstances() throws Exception {
+        final String a = "pending-a-" + UUID.randomUUID();
+        final String b = "pending-b-" + UUID.randomUUID();
+        this.definitions.register(new ProcessDefinitionEntity(a, new Date(1000), "<a1/>"));
+        this.definitions.register(new ProcessDefinitionEntity(a, new Date(2000), "<a2/>"));
+        this.definitions.register(new ProcessDefinitionEntity(b, new Date(1000), "<b/>"));
+        final ProcessDefinition old = this.definitions.retrieveAll(a).stream()
+                .filter(definition -> "<a1/>".equals(definition.bpmnXml())).findFirst().orElseThrow();
+        final ProcessDefinition latest = this.definitions.retrieveLatest(a);
+        final ProcessDefinition other = this.definitions.retrieveLatest(b);
+        final UUID oldInstance = this.instances.create(old, Map.of()).id();
+        final UUID latestInstance = this.instances.create(latest, Map.of()).id();
+        final UUID otherInstance = this.instances.create(other, Map.of()).id();
+        final UUID ended = this.instances.create(latest, Map.of()).id();
+        final ProcessStep task = this.repository.create(oldInstance, "task", null, null);
+        this.repository.create(oldInstance, "unwanted", null, null);
+        final ProcessStep review = this.repository.create(latestInstance, "review", null, null);
+        this.repository.create(latestInstance, "task", null, null);
+        final ProcessStep approve = this.repository.create(otherInstance, "approve", null, null);
+        this.repository.complete(List.of(this.repository.create(otherInstance, "approve", null, null).id()),
+                new Date());
+        this.repository.create(ended, "review", null, null);
+        this.instances.updateEndDate(ended, new Date());
+        final Collection<DefinitionNodes> nodes = List.of(new DefinitionNodes(old, Set.of("task")),
+                new DefinitionNodes(latest, Set.of("review")), new DefinitionNodes(other, Set.of("approve")));
+
+        final ProcessStepPage byNode = this.repository.queryPending(nodes, ProcessStepSort.NODE_ID, true, 0, 10);
+        Assertions.assertEquals(3, byNode.total());
+        Assertions.assertEquals(List.of(approve.id(), review.id(), task.id()),
+                JpaProcessStepRepositoryTest.ids(byNode.items()));
+        Assertions.assertEquals(List.of(task.id(), review.id(), approve.id()), JpaProcessStepRepositoryTest.ids(
+                this.repository.queryPending(nodes, ProcessStepSort.NODE_ID, false, 0, 10).items()));
+        final ProcessStepPage page = this.repository.queryPending(nodes, ProcessStepSort.NODE_ID, true, 1, 1);
+        Assertions.assertEquals(3, page.total());
+        Assertions.assertEquals(List.of(review.id()), JpaProcessStepRepositoryTest.ids(page.items()));
+        Assertions.assertEquals(approve.id(), this.repository
+                .queryPending(nodes, ProcessStepSort.PROCESS_DEFINITION, false, 0, 10).items().getFirst().id());
+        Assertions.assertEquals(approve.id(), this.repository
+                .queryPending(nodes, ProcessStepSort.PROCESS_DEFINITION, true, 0, 10).items().getLast().id());
+        Assertions.assertEquals(Set.of(task.id(), review.id(), approve.id()), Set.copyOf(JpaProcessStepRepositoryTest
+                .ids(this.repository.queryPending(nodes, ProcessStepSort.START_DATE, true, 0, 10).items())));
+        Assertions.assertEquals(List.of(approve.id()), JpaProcessStepRepositoryTest.ids(this.repository.queryPending(
+                List.of(new DefinitionNodes(other, Set.of("approve"))), ProcessStepSort.START_DATE, true, 0, 10)
+                .items()));
+        Assertions.assertEquals(0, this.repository.queryPending(List.of(), ProcessStepSort.START_DATE, true, 0, 10)
+                .total());
+    }
+
+    @Test
+    void testPendingIgnoresStepsCompletedByOtherTransaction()throws NoSuchProcessInstanceException {
         final ProcessStep step = this.repository.create(this.instance.id(), "t", null, null);
         final TransactionTemplate outer = new TransactionTemplate(this.transactionManager);
         final TransactionTemplate inner = new TransactionTemplate(this.transactionManager);

@@ -1,5 +1,6 @@
 package de.nemeses.spring.bpmn.exec;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -19,6 +20,7 @@ import de.nemeses.spring.bpmn.model.bpmn20.Process;
 import de.nemeses.spring.bpmn.model.bpmn20.RootElement;
 import de.nemeses.spring.bpmn.model.bpmn20.StartEvent;
 import de.nemeses.spring.bpmn.model.bpmn20.UserTask;
+import de.nemeses.spring.bpmn.repository.DefinitionNodes;
 import de.nemeses.spring.bpmn.repository.NoSuchProcessDefinitionException;
 import de.nemeses.spring.bpmn.repository.NoSuchProcessInstanceException;
 import de.nemeses.spring.bpmn.repository.ProcessDefinition;
@@ -26,7 +28,9 @@ import de.nemeses.spring.bpmn.repository.ProcessDefinitionService;
 import de.nemeses.spring.bpmn.repository.ProcessInstance;
 import de.nemeses.spring.bpmn.repository.ProcessInstanceRepository;
 import de.nemeses.spring.bpmn.repository.ProcessStep;
+import de.nemeses.spring.bpmn.repository.ProcessStepPage;
 import de.nemeses.spring.bpmn.repository.ProcessStepRepository;
+import de.nemeses.spring.bpmn.repository.ProcessStepSort;
 import de.nemeses.spring.tasks.TaskService;
 import jakarta.xml.bind.JAXBElement;
 
@@ -40,8 +44,10 @@ import jakarta.xml.bind.JAXBElement;
  * definition, parse error, no matching process, no such start event) throw {@link ProcessEngineException} and roll
  * back.
  * <p>
- * An open user task is a pending step at a {@code userTask} node ({@link #openUserTasks}); it is identified by the id
- * of its step and completed with {@link #completeUserTask}.
+ * An open user task is a pending step at a {@code userTask} node of a running instance, listed per instance
+ * ({@link #openUserTasks(UUID)}) or across all instances, paged and sorted
+ * ({@link #openUserTasks(String, ProcessStepSort, boolean, int, int)}); it is identified by the id of its step and
+ * completed with {@link #completeUserTask}.
  * <p>
  * The variables of a running instance are changed from outside with {@link #updateVariables}.
  * <p>
@@ -53,7 +59,7 @@ import jakarta.xml.bind.JAXBElement;
  * task is completed, because the invoker of {@code callActivity} depends on this service.
  */
 @Component
-@SuppressWarnings("PMD.CouplingBetweenObjects") // BPMN model, repositories, invokers, executor, tasks
+@SuppressWarnings({ "PMD.CouplingBetweenObjects", "PMD.ExcessiveImports" }) // BPMN model, repositories, invokers, executor, tasks
 public class ProcessEngineService {
 
     private final ProcessDefinitionService definitions;
@@ -246,6 +252,44 @@ public class ProcessEngineService {
             throw new ProcessEngineException("Cannot list the user tasks of process instance " + processInstanceId
                     + ".", e);
         }
+    }
+
+    /**
+     * Lists the open user tasks of all running process instances, one page at a time: their pending steps at
+     * {@code userTask} nodes, including those inside embedded sub-processes. The {@code userTask} nodes are read from
+     * the model of every deployed version of the definitions, so a node id counts only in the versions where it is a
+     * user task; the steps are then queried with {@link ProcessStepRepository#queryPending}. The
+     * {@link ProcessStepPage#total()} is the number of open user tasks.
+     *
+     * @param definitionName only the user tasks of instances of any version of the definition of that name;
+     *            {@code null} for all definitions
+     * @param sort the sort order; ties are ordered by start date, then by step id
+     * @param ascending {@code true} ascending, {@code false} descending
+     * @param offset the number of open user tasks to skip, not negative
+     * @param limit the maximum number of open user tasks to return, positive
+     * @return the page of pending user task steps and their total number
+     * @throws ProcessEngineException if the model of a deployed definition version cannot be read
+     */
+    @Transactional(readOnly = true, rollbackFor = ProcessEngineException.class)
+    public ProcessStepPage openUserTasks(final String definitionName, final ProcessStepSort sort,
+            final boolean ascending, final int offset, final int limit) throws ProcessEngineException {
+        final Collection<String> names = definitionName != null
+                ? List.of(definitionName)
+                : this.definitions.retrieveLatestAll().stream().map(ProcessDefinition::name).toList();
+        final Collection<DefinitionNodes> userTasks = new ArrayList<>();
+        for (final String name : names) {
+            for (final ProcessDefinition definition : this.definitions.retrieveAll(name)) {
+                final Set<String> nodeIds = ProcessNavigator.flowNodeIds(
+                        ProcessEngineService.process(this.models.document(definition), definition), UserTask.class);
+                if (!nodeIds.isEmpty()) {
+                    userTasks.add(new DefinitionNodes(definition, nodeIds));
+                }
+            }
+        }
+        if (userTasks.isEmpty()) {
+            return new ProcessStepPage(List.of(), 0);
+        }
+        return this.steps.queryPending(userTasks, sort, ascending, offset, limit);
     }
 
     /**

@@ -133,7 +133,7 @@ Package-private helpers are listed when they hold engine behaviour.
 - `NodeTrigger`: how an `Invoker` reaches its node (instance, incoming flow, scope, loop data); creates and schedules steps and triggers other nodes.
 - `ProcessDefinitionModelCache`: keeps the parsed BPMN document of each process definition, keyed by name and creation date, held softly; used by `ProcessEngineService` and `BpmnNodeExecutor` instead of parsing `bpmnXml` again.
 - `ProcessEngineException`: checked exception of all engine operations.
-- `ProcessEngineService`: public entry to start process instances (at the start events without event definition, or at a given one), to deliver messages and broadcast signals (`deliverMessage`, `broadcastSignal`), to list and complete their open user tasks and to update their variables (merge or replace, without the instance lock).
+- `ProcessEngineService`: public entry to start process instances (at the start events without event definition, or at a given one), to deliver messages and broadcast signals (`deliverMessage`, `broadcastSignal`), to list (per instance, or paged across all running instances) and complete their open user tasks and to update their variables (merge or replace, without the instance lock).
 - `ProcessNavigator`: finds flow nodes and sequence flows in a process, including nested sub-processes.
 - `StepTransactions`: runs the execution of a step in a transaction of the application's transaction manager.
 - `SubProcessScopes`: triggers the target nodes of the flows taken in their scope and schedules leaving embedded sub-processes.
@@ -165,6 +165,7 @@ Package-private helpers are listed when they hold engine behaviour.
 
 ### `de.nemeses.spring.bpmn.repository` (module `spring-bpmn`)
 
+- `DefinitionNodes`: a filter of `ProcessStepRepository.queryPending`, the node ids of one definition version.
 - `NoSuchProcessDefinitionException`, `NoSuchProcessInstanceException`, `NoSuchProcessStepException`: checked "not found" exceptions of the repositories.
 - `ProcessDefinition`: one registered version of a process (name, BPMN XML, MD5 hash).
 - `ProcessDefinitionService`: registers and retrieves process definition versions; `retrieveLatestAll` lists the latest version of every name.
@@ -174,7 +175,9 @@ Package-private helpers are listed when they hold engine behaviour.
 - `ProcessInstanceRepository`: stores instances; `lock` serializes the steps of one instance; `query` pages through the instances filtered by definition and state, `countByDefinition` counts them per definition name.
 - `ProcessInstanceSort`: sort order of `ProcessInstanceRepository.query` (start or end date).
 - `ProcessStep`: one execution of a flow node; pending while `endDate` is null; `parentStepId()` is the enclosing sub-process or multi-instance activity step; `loopCounter()`/`loopItem()` hold loop data; `errorDate()`/`errorMessage()`/`errorStackTrace()` hold its last failure.
-- `ProcessStepRepository`: stores steps, which are never deleted and form the trail of an instance; `fail` records the last failure of a step.
+- `ProcessStepPage`: one page of `ProcessStepRepository.queryPending` with the total count.
+- `ProcessStepRepository`: stores steps, which are never deleted and form the trail of an instance; `fail` records the last failure of a step; `queryPending` pages through the pending steps of running instances at given nodes per definition version (`DefinitionNodes`).
+- `ProcessStepSort`: sort order of `ProcessStepRepository.queryPending` (start date, definition name or node id).
 
 ### `de.nemeses.spring.bpmn.repository.jpa` (module `spring-bpmn-repository-jpa`)
 
@@ -196,13 +199,14 @@ Package-private helpers are listed when they hold engine behaviour.
 - `BpmnRestProperties`: the `spring.bpmn.rest.*` settings.
 - `BpmnRestSecurityConfiguration`: the replaceable chain `bpmnRestSecurityFilterChain` for `<base-path>/**` (session or HTTP Basic, one authority property per operation, CSRF for cookie sessions), ordered before the application's chains and Spring Boot's default chain.
 - `BpmnRestSecurityProblems`: answers rejected requests with `401` or `403` problem details instead of a login redirect.
+- `Paging`: checks the `page` and `size` parameters of the paged lists and limits the size to `spring.bpmn.rest.max-page-size`.
 - `ProcessDefinitionController`: `/process-definitions`, addressed by name; lists the latest versions with instance counts, reads versions and BPMN XML, deploys BPMN documents if enabled; no deletion.
 - `ProcessInstanceController`: `/process-instances`; pages, reads and starts instances, serves the BPMN XML of their definition version and lists their steps, filtered and sorted, with the node type from the model.
 - `ProcessNodes`: reads the type (BPMN element name) and name of the flow nodes of a definition from the `ProcessDefinitionModelCache`.
 - `ProcessStepReader`: reads the steps of an instance for the REST API, with the child instance of a call activity step and whether it has failed.
 - `ProcessVariableController`: `/process-instances/{id}/variables`; reads, merges, replaces, sets and removes the variables of a running instance through `ProcessEngineService.updateVariables`, without locking the instance.
-- `StatisticsController`: `/statistics`; counts the running process instances and the due tasks (`TaskService.countDue`).
-- `UserTaskController`: `/user-tasks`; lists and completes the open user tasks of an instance through `ProcessEngineService`.
+- `StatisticsController`: `/statistics`; counts the running process instances, the due tasks (`TaskService.countDue`) and the open user tasks of all running instances.
+- `UserTaskController`: `/user-tasks`; lists the open user tasks of an instance, or pages through those of all running instances filtered by definition and sorted, and completes them through `ProcessEngineService`.
 
 ### `de.nemeses.spring.bpmn.ui` (module `spring-bpmn-ui`)
 
@@ -272,7 +276,7 @@ Bind them with one `@ConfigurationProperties` record per module and `@DefaultVal
 | `spring.bpmn.dmn.decision-definition-locations` | `spring-bpmn-dmn` | `classpath*:/decision-definitions/*.dmn` | Resource patterns scanned on startup for DMN documents whose decisions are registered (`DmnProperties`). |
 | `spring.bpmn.process-definition-locations` | `spring-bpmn` | `classpath*:/process-definitions/*.bpmn` | Resource patterns scanned on startup for BPMN documents to register as process definitions (`ConfiguredLocationsProcessDefinitionSource`). |
 | `spring.bpmn.rest.base-path` | `spring-bpmn-rest` | `/api/bpmn/v1` | Path prefix of all REST endpoints; must start with `/` (`BpmnRestProperties`). |
-| `spring.bpmn.rest.default-page-size` | `spring-bpmn-rest` | `20` | Page size of paged lists (`GET /process-instances`) without `size` parameter; positive (`BpmnRestProperties`). |
+| `spring.bpmn.rest.default-page-size` | `spring-bpmn-rest` | `20` | Page size of paged lists (`GET /process-instances`, `GET /user-tasks`) without `size` parameter; positive (`BpmnRestProperties`). |
 | `spring.bpmn.rest.deployment-enabled` | `spring-bpmn-rest` | `false` | Whether `POST /process-definitions` deploys BPMN documents at runtime; if `false` it answers `403 Forbidden`; also applies to `POST /deployment/create` of `spring-bpmn-camunda7` (`BpmnRestProperties`). |
 | `spring.bpmn.rest.max-page-size` | `spring-bpmn-rest` | `100` | Largest page size; larger `size` parameters are reduced to it; not less than the default page size (`BpmnRestProperties`). |
 | `spring.bpmn.rest.security.authority.complete-user-task` | `spring-bpmn-rest` | empty | Authority required for `POST /user-tasks/{id}/complete` and Camunda `POST /task/{id}/complete`; empty means any authenticated user (`BpmnRestProperties`). |
