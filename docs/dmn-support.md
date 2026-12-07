@@ -17,4 +17,4 @@ Documents of DMN 1.1 to 1.5 are converted to DMN 1.6 when they are read (`DmnVer
 | `decisionTable` | supported with all hit policies and aggregations (`DecisionService`); `inputValues` are not supported (#232) |
 | `import` | not supported (#232) |
 | `itemDefinition`, `typeRef` | ignored, types are not checked (#232) |
-| `literalExpression` | supported in SpEL, which the document must select (`DecisionService`); FEEL is not supported (#231) |
+| `literalExpression` | supported in FEEL, the default, which is converted to SpEL (`FeelConverter`), and in SpEL (`DecisionService`); the FEEL function library, `for`, `some`, `every`, filters, contexts and function definitions are not supported (#264) |

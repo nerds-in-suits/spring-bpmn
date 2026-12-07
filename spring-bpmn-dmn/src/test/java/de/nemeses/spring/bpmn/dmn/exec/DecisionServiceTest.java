@@ -85,12 +85,19 @@ class DecisionServiceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "", " expressionLanguage=\"https://www.omg.org/spec/DMN/20240513/FEEL/\"" })
-    void rejectsFeel(final String language) {
+    @ValueSource(strings = { "", " expressionLanguage=\"https://www.omg.org/spec/DMN/20240513/FEEL/\"",
+        " expressionLanguage=\"https://www.omg.org/spec/DMN/20191111/FEEL/\"", " expressionLanguage=\"feel\"" })
+    void evaluatesFeelByDefault(final String language) throws ProcessEngineException {
+        Assertions.assertEquals(new BigDecimal("0.5"), this.evaluate(language, "<decision name=\"D\">"
+                + DecisionServiceTest.literal("1 / 2") + "</decision>", Map.of()));
+    }
+
+    @Test
+    void rejectsOtherLanguages() {
         final ProcessEngineException e = Assertions.assertThrows(ProcessEngineException.class,
-                () -> this.evaluate(language, "<decision name=\"D\">" + DecisionServiceTest.literal("1")
-                        + "</decision>", Map.of()));
-        Assertions.assertTrue(e.getMessage().contains("FEEL"), e.getMessage());
+                () -> this.evaluate(" expressionLanguage=\"urn:other\"", "<decision name=\"D\">"
+                        + DecisionServiceTest.literal("1") + "</decision>", Map.of()));
+        Assertions.assertTrue(e.getMessage().contains("urn:other"), e.getMessage());
         Assertions.assertTrue(e.getMessage().contains(ConditionEvaluator.SPEL_LANGUAGE), e.getMessage());
     }
 

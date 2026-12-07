@@ -17,25 +17,35 @@ import de.nemeses.spring.bpmn.exec.ProcessEngineException;
  * <p>
  * Supported are decision tables, literal expressions and required decisions of the same document; anything else fails,
  * except types ({@code typeRef}, {@code itemDefinition}), which are ignored.
- * Expressions are SpEL with the restrictions of {@link ConditionEvaluator}. The document (or the expression) must
- * select it with {@code expressionLanguage="https://nemeses.de/spring-bpmn/spel"}; any other language fails, also FEEL,
- * the default of DMN.
+ * Expressions are FEEL, the default of DMN, if neither the expression nor the document selects another language (also
+ * with the FEEL URI of DMN 1.1 to 1.6 or {@code feel}). FEEL is converted to SpEL when the decision is evaluated; what
+ * FEEL is supported is described at {@code FeelConverter}, anything else fails. Numbers in FEEL are exact decimals
+ * ({@link java.math.BigDecimal}, {@code 1 / 2} is {@code 0.5}), dates, times and durations are {@code java.time} values,
+ * and a string that meets one of them, e.g. a date read from a process variable, is parsed as its type
+ * ({@code FeelTemporals}).
+ * <p>
+ * Alternatively, {@code expressionLanguage="https://nemeses.de/spring-bpmn/spel"} selects SpEL with the restrictions of
+ * {@link ConditionEvaluator}; any other language fails.
  * <p>
  * The expressions of a decision see the given variables and the results of the decisions it requires directly, each
- * under the name of its {@code variable}, else of the decision. A name that is no SpEL identifier is read as
- * {@code ['Risk category']}.
+ * under the name of its {@code variable}, else of the decision. In SpEL, a name that is no identifier is read as
+ * {@code ['Risk category']}; in FEEL, names may contain spaces. An {@code inputData} of the document whose name (of its
+ * {@code variable}, else its own) is not among the variables is {@code null}, because process variables cannot be
+ * {@code null}; any other unknown name fails.
  * <p>
  * The output of a decision table rule is its value if the table has one output, else a map of the output names to their
  * values:
  * <ul>
- * <li>An input entry is a boolean expression that reads the value of its input as {@code cellInput}, e.g.
- * {@code cellInput > 5}; {@code -} and an empty entry always match.</li>
+ * <li>An input entry is FEEL unary tests on the value of its input, e.g. {@code > 5}, {@code [1..10]},
+ * {@code "gold", "silver"} or {@code not("gold")}; in SpEL, it is a boolean expression that reads the value as
+ * {@code cellInput}, e.g. {@code cellInput > 5}. {@code -} and an empty entry always match.</li>
  * <li>{@code UNIQUE}, {@code ANY}, {@code PRIORITY} and {@code FIRST} return the output of one rule;
  * {@code RULE ORDER}, {@code OUTPUT ORDER} and {@code COLLECT} the list of the outputs of all matching rules.</li>
  * <li>{@code COLLECT} with an aggregation returns one value: {@code SUM} a {@link java.math.BigDecimal}, {@code COUNT}
  * an {@link Integer}, {@code MIN} and {@code MAX} one of the outputs.</li>
- * <li>{@code PRIORITY} and {@code OUTPUT ORDER} need {@code outputValues}: comma-separated SpEL expressions, highest
- * priority first, e.g. {@code "HIGH", "LOW"}.</li>
+ * <li>{@code PRIORITY} and {@code OUTPUT ORDER} need {@code outputValues}: comma-separated expressions, highest
+ * priority first, e.g. {@code "HIGH", "LOW"}; an output is found among them by FEEL equality, so numbers match
+ * regardless of their type and scale.</li>
  * <li>If no rule matches, the result is the default output, else {@code null}, with every hit policy.</li>
  * </ul>
  */

@@ -100,6 +100,14 @@ Package-private helpers are listed when they hold engine behaviour.
 - `DecisionEvaluation`: one evaluation of a decision with the decisions it requires.
 - `DecisionService`: public entry to evaluate the latest version of a decision by name.
 - `DecisionTableEvaluation`: matches the rules of a decision table and applies its hit policy.
+- `FeelArithmetic`: the FEEL arithmetic with exact decimals, dates, times and durations.
+- `FeelComparison`: the FEEL comparisons and equality.
+- `FeelConverter`: converts FEEL expressions and unary tests to SpEL when a decision is evaluated; entry point of the FEEL conversion.
+- `FeelExpressionConverter`: converts the FEEL operators for `FeelConverter`.
+- `FeelFunctions`: the static methods that the converted SpEL calls as `#feel$<name>` functions.
+- `FeelPrimaryConverter`: converts FEEL literals, lists, names and the supported functions for `FeelConverter`.
+- `FeelScanner`: reads the tokens of a FEEL text.
+- `FeelTemporals`: parses FEEL dates, times and durations into `java.time` values, also strings that meet them, and reads their properties.
 
 ### `de.nemeses.spring.bpmn.dmn.model.*` (module `spring-bpmn-dmn`, generated)
 

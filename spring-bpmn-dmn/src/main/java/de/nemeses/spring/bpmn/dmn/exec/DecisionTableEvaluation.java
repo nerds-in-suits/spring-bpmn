@@ -115,13 +115,8 @@ class DecisionTableEvaluation {
             final String text = entry.getText().strip();
             if (!text.isEmpty() && !"-".equals(text)) {
                 cellScope.put(CELL_INPUT, inputs.get(i));
-                final Object result = this.evaluation.value("input entry of " + this.description,
-                        entry.getExpressionLanguage(), text, cellScope);
-                if (!(result instanceof Boolean)) {
-                    throw this.failure("has the input entry '" + text + "', which did not yield a boolean but "
-                            + result);
-                }
-                if (Boolean.FALSE.equals(result)) {
+                if (!this.evaluation.test("input entry of " + this.description, entry.getExpressionLanguage(), text,
+                        cellScope, CELL_INPUT)) {
                     return false;
                 }
             }
@@ -172,9 +167,8 @@ class DecisionTableEvaluation {
         final List<List<?>> outputValues = new ArrayList<>();
         for (final OutputClause clause : this.table.getOutput()) {
             final UnaryTests values = clause.getOutputValues();
-            outputValues.add(values == null ? null : (List<?>) this.evaluation.value(
-                    "output values of " + this.description, values.getExpressionLanguage(),
-                    "{" + values.getText() + "}", this.scope));
+            outputValues.add(values == null ? null : this.evaluation.values("output values of " + this.description,
+                    values.getExpressionLanguage(), values.getText(), this.scope));
         }
         if (outputValues.stream().allMatch(Objects::isNull)) {
             throw this.failure("has hit policy " + this.table.getHitPolicy().value() + ", but no outputValues");
@@ -184,7 +178,7 @@ class DecisionTableEvaluation {
             final int[] priority = new int[hit.size()];
             for (int i = 0; i < priority.length; i++) {
                 final List<?> values = outputValues.get(i);
-                priority[i] = values == null ? 0 : values.indexOf(hit.get(i));
+                priority[i] = values == null ? 0 : DecisionTableEvaluation.indexOf(values, hit.get(i));
                 if (priority[i] < 0) {
                     throw this.failure("has the output " + hit.get(i) + ", which is not in its outputValues " + values);
                 }
@@ -194,6 +188,19 @@ class DecisionTableEvaluation {
         return hits.stream()
             .sorted((left, right) -> Arrays.compare(priorities.get(left), priorities.get(right)))
             .toList();
+    }
+
+    /**
+     * @return the index of the first value that equals the output in FEEL, so that numbers match regardless of their
+     *         type and scale; {@code -1} if none does
+     */
+    private static int indexOf(final List<?> values, final Object output) throws ProcessEngineException {
+        for (int i = 0; i < values.size(); i++) {
+            if (FeelComparison.equal(values.get(i), output)) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     private Object aggregate(final List<List<Object>> hits) throws ProcessEngineException {
