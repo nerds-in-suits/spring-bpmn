@@ -17,14 +17,14 @@ bash .claude/skills/agent-implement/candidates.sh
 ```
 
 It prints one line per open `agent-implement` issue, `#N<TAB>verdict<TAB>title`.
-After that come a block (`===== PR #P of issue #N`, `URL:`, `Branch:`, `Mergeable:`) for every `merge` and `follow-up` verdict, and a block (`===== #N title`, `URL:`, `----- body`, `----- comment <date>`) with the prompt data of every issue whose verdict is `work` or `follow-up`.
+After that come a block (`===== PR #P of issue #N`, `URL:`, `Branch:`, `Mergeable:`, and for `follow-up` the PR's comments as `----- PR comment <date> <kind>`) for every `merge` and `follow-up` verdict, and a block (`===== #N title`, `URL:`, `----- body`, `----- comment <date>`) with the prompt data of every issue whose verdict is `work` or `follow-up`.
 A PR belongs to an issue when its body closes the issue (`Closes #N`, `Fixes #N`, `Resolves #N`) or its branch is named `.../issue-N-...`.
 The verdicts encode these rules, checked in this order; say why an issue was skipped in the final summary:
 
 - `skip: being refined`: only with `--refining N,M`, which the `agent-issues` skill passes for the issues that get a refining agent in the same run; they are implemented in a later run, from their refined description.
 - `skip: blocked by #A,#B`: the issue is **blocked by** another issue that is still open (GitHub "Blocked by" relationship). This also applies to follow-ups and merges. Name the blocking issues in the summary.
 - `merge PR #P`: the issue's open PR is reported by GitHub as `CONFLICTING` (the script queries `UNKNOWN` once more). Such a PR gets a **merge agent** (section 2b) instead of a follow-up agent for the same issue; do not start both for one branch in the same run.
-- `follow-up PR #P`: an open PR exists, but it has unresolved review threads, or the user commented on the issue after the PR's last commit. Hand the issue to an agent as a **follow-up** (push to the existing branch, do not open a second PR).
+- `follow-up PR #P`: an open PR exists, but it has unresolved review threads, or the user commented on the issue after the PR's last commit, or on the PR itself (conversation comment, review comment or review body) after its last commit and after Claude's last `🤖 Claude:` reply on the PR. Hand the issue to an agent as a **follow-up** (push to the existing branch, do not open a second PR).
 - `skip: open PR #P`: an open PR exists and waits for the user's review.
 - `close: merged PR #P`: housekeeping, see section 4.
 - `skip: branch <name>`: a branch `feature/issue-<number>-*` / `bugfix/issue-<number>-*` exists on `origin` without a PR.
@@ -40,15 +40,16 @@ Spawn one Agent per remaining issue, all in a single message so they run in para
 
 The agent's name (the Agent `description`) must start with the issue id: `#N <short title>`, e.g. `#124 REST security`; a follow-up agent is named `#N follow-up PR #P`.
 
-Prompt for each agent (fill in the issue number, title, body, comments, URL from the script's block of the issue):
+Prompt for each agent (fill in the issue number, title, body, comments, URL from the script's block of the issue; for a follow-up also the PR comments from the script's PR block):
 
 > You are solving GitHub issue #N (<url>) in this repository. Read `CLAUDE.md` / `AGENTS.md` first and follow them, including the GitHub workflow.
 >
 > Issue title: ...
 > Issue body: ...
 > Comments so far: ...
+> Follow-up only: PR #P (<url>, branch `<branch>`), PR comments so far: ...
 >
-> 1. `git fetch origin`, then branch from `origin/main` as `bugfix/issue-N-<slug>` (bug) or `feature/issue-N-<slug>` (feature). If this is a follow-up, check out the existing branch instead.
+> 1. `git fetch origin`, then branch from `origin/main` as `bugfix/issue-N-<slug>` (bug) or `feature/issue-N-<slug>` (feature). If this is a follow-up, check out the existing branch instead, and work on or answer each user comment on the PR and the issue that came after Claude's last reply: push fixes to the existing branch (no second PR) and answer with `gh pr comment P --body "🤖 Claude: ..."`.
 > 2. Solve the task or bug. Keep the change scoped to the issue. Run `mvn clean install` and make sure it passes; add or update tests where it makes sense.
 >    Follow the "Documentation rules" in `AGENTS.md`: behaviour goes in Javadoc; touch only the doc lines of your change (your element's row and details bullet in `docs/bpmn-support.md`, your type's or property's line in `ARCHITECTURE.md`); one sentence per line; insert new bullets and rows alphabetically; never reflow lines you do not change; gaps are issues, not doc text.
 >    Before pushing, `git fetch origin` and merge `origin/main` into the branch, resolve conflicts and run `mvn clean install` again.
