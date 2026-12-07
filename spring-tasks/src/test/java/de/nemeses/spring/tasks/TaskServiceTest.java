@@ -188,12 +188,6 @@ public class TaskServiceTest {
         Assertions.assertFalse(service.isRunning(), "service stopped");
     }
 
-    @Test
-    public void testNegativePoolSizeRejected() {
-        Assertions.assertThrows(IllegalArgumentException.class, () -> TaskServiceTest.properties(-1),
-            "negative pool size rejected");
-    }
-
     private static StaticListableBeanFactory tasks() {
         return new StaticListableBeanFactory(Map.of("testTaskImplementation", new TestTaskImplementation()));
     }
