@@ -120,17 +120,17 @@ Package-private helpers are listed when they hold engine behaviour.
 ### `de.nemeses.spring.bpmn.exec` (module `spring-bpmn`)
 
 - `BpmnNodeContext`: what a `BpmnNodeImplementation` sees of its node; collects variable changes (implemented by `task.NodeContext`).
-- `BpmnNodeExecutor`: the `bpmnNodeTask` task bean (payload: the step id); executes one `ProcessStep` per task in one transaction under a lock on the instance with `Invoker.execute` for the node type and triggers the target nodes of the flows taken; `failed` records the failure of a step on it; `completeUserTask` executes a waiting `userTask` step the same way with the variables passed from outside; while a step runs, the MDC holds `pid` (process instance id) and `step` (step id).
+- `BpmnNodeExecutor`: the `bpmnNodeTask` task bean (payload: the step id); executes one `ProcessStep` per task in one transaction under a lock on the instance with `Invoker.execute` for the node type and triggers the target nodes of the flows taken; `failed` records the failure of a step on it; `completeUserTask` executes a waiting `userTask` step the same way with the variables passed from outside; `executeOn` runs other work on a pending step the same way, e.g. a boundary timer; while a step runs, the MDC holds `pid` (process instance id) and `step` (step id).
 - `BpmnNodeImplementation`: application code bound to a `serviceTask` by bean name.
 - `ConditionEvaluator`: evaluates `conditionExpression`s and loop conditions as SpEL.
 - `EventDefinitions`: finds the start events of a process or sub-process and the event definitions of an event.
 - `EventNames`: builds the event names `bpmn:message:<id>` and `bpmn:signal:<id>` of messages and signals, identified by the id of their root element, for the waiting tasks of `TaskService`.
 - `FlowSelector`: selects the outgoing sequence flows of a node.
 - `Invoker`: triggers (`trigger()`, when a node is reached: creates its steps and schedules their tasks) and executes (`execute()`, runs a pending step) the flow nodes of one type (`nodeType()`, exact class); at most one bean per type. The implementations live in the sub-packages below.
-- `InvokerEnhancer`: wraps invokers in another `Invoker` of the same node type where needed (e.g. a loop around an activity); all enhancer beans are injected into `InvokerRegistry`, which passes every invoker through each of them.
+- `InvokerEnhancer`: wraps invokers in another `Invoker` of the same node type where needed (e.g. a loop around an activity); all enhancer beans are injected into `InvokerRegistry`, which passes every invoker through each of them in their `@Order`.
 - `InvokerRegistry`: collects the `Invoker` beans by node type, enhanced by all `InvokerEnhancer` beans, and triggers nodes through them; used by `BpmnNodeExecutor`, `ProcessEngineService` and `NodeTrigger`.
 - `NodeExecution`: the step an `Invoker` executes (instance, step, flows, expression language, flow scope, loop instance, completion variables of a user task); completes steps.
-- `NodeTrigger`: how an `Invoker` reaches its node (instance, incoming flow, scope, loop data); creates and schedules steps and triggers other nodes.
+- `NodeTrigger`: how an `Invoker` reaches its node (instance, incoming flow, scope, loop data); creates and schedules steps, also for a time, finds the boundary events of the node and triggers other nodes.
 - `ProcessDefinitionModelCache`: keeps the parsed BPMN document of each process definition, keyed by name and creation date, held softly; used by `ProcessEngineService` and `BpmnNodeExecutor` instead of parsing `bpmnXml` again.
 - `ProcessEngineException`: checked exception of all engine operations.
 - `ProcessEngineService`: public entry to start process instances (at the start events without event definition, or at a given one), to deliver messages and broadcast signals (`deliverMessage`, `broadcastSignal`), to list (per instance, or paged across all running instances) and complete their open user tasks and to update their variables (merge or replace, without the instance lock).
@@ -141,9 +141,15 @@ Package-private helpers are listed when they hold engine behaviour.
 ### `de.nemeses.spring.bpmn.exec.*` invokers (module `spring-bpmn`)
 
 - `call.CallActivityInvoker`: starts and resumes `callActivity` steps and maps variables to and from the child instance.
+- `event.BoundaryEventInvoker`: takes all outgoing flows of a `boundaryEvent`, whose step is created when its timer fires.
+- `event.BoundaryTimerEnhancer`: wraps the invoker of every activity type, after the multi-instance loop, and schedules a `boundaryTimerTask` for each timer boundary event when the activity is reached.
+- `event.BoundaryTimerTask`: the `boundaryTimerTask` task bean; if the activity step is still pending, schedules the next occurrence of a cycle, interrupts the activity for an interrupting event and triggers the boundary event in the scope of the activity.
 - `event.EndEventInvoker`: completes an `endEvent` (a terminate end event with all pending steps of its scope, a message or signal end event after delivering its event), ends the instance and resumes a waiting call activity step.
 - `event.EventStartTask`: the `eventStartTask` task bean; lets the message and signal start events of a newly registered definition version wait for their events and starts instances from them.
+- `event.IntermediateCatchEventInvoker`: creates the step of a timer `intermediateCatchEvent` with a task at the time of the timer and takes its outgoing flows.
+- `event.Interruption`: completes a pending activity step and all pending steps inside it with an error message naming the cause.
 - `event.StartEventInvoker`: takes all outgoing flows of a `startEvent`.
+- `event.TimerEvaluator`: evaluates the time of the timer of an intermediate or boundary event, also from SpEL, when it is reached.
 - `event.TimerSchedule`: calculates the occurrences of a `timerEventDefinition`.
 - `event.TimerStartTask`: the `timerStartTask` task bean; schedules the timer start events of a newly registered definition version and starts instances from them.
 - `gateway.ExclusiveGatewayInvoker`: takes one outgoing flow of an `exclusiveGateway`.
@@ -174,7 +180,7 @@ Package-private helpers are listed when they hold engine behaviour.
 - `ProcessInstancePage`: one page of `ProcessInstanceRepository.query` with the total count.
 - `ProcessInstanceRepository`: stores instances; `lock` serializes the steps of one instance; `query` pages through the instances filtered by definition and state, `countByDefinition` counts them per definition name.
 - `ProcessInstanceSort`: sort order of `ProcessInstanceRepository.query` (start or end date).
-- `ProcessStep`: one execution of a flow node; pending while `endDate` is null; `parentStepId()` is the enclosing sub-process or multi-instance activity step; `loopCounter()`/`loopItem()` hold loop data; `errorDate()`/`errorMessage()`/`errorStackTrace()` hold its last failure.
+- `ProcessStep`: one execution of a flow node; pending while `endDate` is null; `parentStepId()` is the enclosing sub-process or multi-instance activity step; `loopCounter()`/`loopItem()` hold loop data; `errorDate()`/`errorMessage()`/`errorStackTrace()` hold its last failure, or the interruption by a boundary event without stack trace.
 - `ProcessStepPage`: one page of `ProcessStepRepository.queryPending` with the total count.
 - `ProcessStepRepository`: stores steps, which are never deleted and form the trail of an instance; `fail` records the last failure of a step; `queryPending` pages through the pending steps of running instances at given nodes per definition version (`DefinitionNodes`).
 - `ProcessStepSort`: sort order of `ProcessStepRepository.queryPending` (start date, definition name or node id).

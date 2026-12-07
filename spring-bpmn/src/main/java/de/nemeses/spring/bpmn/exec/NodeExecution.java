@@ -121,6 +121,15 @@ public final class NodeExecution {
     }
 
     /**
+     * @param nodeId the id of a flow node of the process, e.g. of another step
+     * @return the flow node, at the top level of the process or inside a (nested) sub-process
+     * @throws ProcessEngineException if the process has no flow node with that id
+     */
+    public FlowNode flowNode(final String nodeId) throws ProcessEngineException {
+        return ProcessNavigator.flowNode(this.process, nodeId);
+    }
+
+    /**
      * @return the sequence flows arriving at the node
      */
     public Collection<SequenceFlow> incoming() {

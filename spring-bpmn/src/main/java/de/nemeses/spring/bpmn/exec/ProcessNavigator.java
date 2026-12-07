@@ -8,6 +8,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import de.nemeses.spring.bpmn.ProcessDefinitionRegistrar;
+import de.nemeses.spring.bpmn.model.bpmn20.BoundaryEvent;
 import de.nemeses.spring.bpmn.model.bpmn20.FlowElement;
 import de.nemeses.spring.bpmn.model.bpmn20.FlowNode;
 import de.nemeses.spring.bpmn.model.bpmn20.Process;
@@ -72,6 +73,21 @@ final class ProcessNavigator {
      */
     static Collection<SequenceFlow> incoming(final Process process, final FlowNode node) {
         return ProcessNavigator.flows(process, node, SequenceFlow::getTargetRef);
+    }
+
+    /**
+     * @param process the process
+     * @param node the flow node, an activity
+     * @return the boundary events attached to the node ({@code attachedToRef}, compared by its local part), in
+     *         document order
+     */
+    static List<BoundaryEvent> boundaryEvents(final Process process, final FlowNode node) {
+        return ProcessNavigator.elements(process.getFlowElement())
+                .filter(BoundaryEvent.class::isInstance)
+                .map(BoundaryEvent.class::cast)
+                .filter(event -> event.getAttachedToRef() != null
+                        && node.getId().equals(event.getAttachedToRef().getLocalPart()))
+                .toList();
     }
 
     private static List<SequenceFlow> flows(final Process process, final FlowNode node,

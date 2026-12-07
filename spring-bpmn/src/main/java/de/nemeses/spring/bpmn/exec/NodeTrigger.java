@@ -1,10 +1,12 @@
 package de.nemeses.spring.bpmn.exec;
 
 import java.util.Collection;
+import java.util.Date;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
+import de.nemeses.spring.bpmn.model.bpmn20.BoundaryEvent;
 import de.nemeses.spring.bpmn.model.bpmn20.FlowNode;
 import de.nemeses.spring.bpmn.model.bpmn20.Process;
 import de.nemeses.spring.bpmn.model.bpmn20.SequenceFlow;
@@ -156,6 +158,26 @@ public final class NodeTrigger {
     public ProcessStep schedule(final ProcessStep step) {
         this.registry.taskService().trigger(BpmnNodeExecutor.BEAN_NAME, step.id());
         return step;
+    }
+
+    /**
+     * Schedules the execution of a step for a time: schedules a {@value BpmnNodeExecutor#BEAN_NAME} task with its id,
+     * e.g. for a timer; the step stays pending until then.
+     *
+     * @param step the pending step
+     * @param earliestExecution the time to execute it; a time in the past executes it right away
+     * @return the step
+     */
+    public ProcessStep schedule(final ProcessStep step, final Date earliestExecution) {
+        this.registry.taskService().schedule(BpmnNodeExecutor.BEAN_NAME, step.id(), earliestExecution);
+        return step;
+    }
+
+    /**
+     * @return the {@code boundaryEvent}s attached to the node, in document order
+     */
+    public List<BoundaryEvent> boundaryEvents() {
+        return ProcessNavigator.boundaryEvents(this.process, this.flowNode);
     }
 
     /**

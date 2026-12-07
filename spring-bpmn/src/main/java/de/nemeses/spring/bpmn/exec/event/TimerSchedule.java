@@ -28,6 +28,9 @@ import de.nemeses.spring.bpmn.model.bpmn20.TimerEventDefinition;
  * Dates without offset, and days and months of durations, are those of the default time zone. Every occurrence is
  * calculated from the base time or start, so late tasks do not shift the following ones, and missed occurrences count
  * for {@code n}.
+ * <p>
+ * The values are those written in the definition ({@link Timer#written}) or those evaluated from SpEL expressions when an
+ * event or activity is reached ({@link TimerEvaluator}).
  *
  * @param base the time the occurrences are calculated from
  * @param period the days, months and years between two occurrences
@@ -47,6 +50,18 @@ record TimerSchedule(ZonedDateTime base, Period period, Duration time, long firs
      */
     static Optional<Instant> next(final TimerEventDefinition timer, final Instant base, final Instant after)
             throws ProcessEngineException {
+        return TimerSchedule.next(Timer.written(timer), base, after);
+    }
+
+    /**
+     * @param timer the time of the timer
+     * @param base the base time of durations
+     * @param after the time to look from
+     * @return the first occurrence after that time, in milliseconds precision; empty if there is none
+     * @throws ProcessEngineException if the timer is invalid
+     */
+    static Optional<Instant> next(final Timer timer, final Instant base, final Instant after)
+            throws ProcessEngineException {
         try {
             return TimerSchedule.parse(timer, base.atZone(ZoneId.systemDefault())).next(after);
         } catch (final DateTimeException | ArithmeticException | IllegalArgumentException e) {
@@ -54,18 +69,26 @@ record TimerSchedule(ZonedDateTime base, Period period, Duration time, long firs
         }
     }
 
-    private static TimerSchedule parse(final TimerEventDefinition timer, final ZonedDateTime base) {
-        if (timer.getTimeDate() != null) {
-            return new TimerSchedule(TimerSchedule.date(TimerSchedule.text(timer.getTimeDate())), Period.ZERO,
-                    Duration.ZERO, 0, 0);
-        }
-        if (timer.getTimeDuration() != null) {
-            return TimerSchedule.repeated(base, TimerSchedule.text(timer.getTimeDuration()), 1, 1);
-        }
-        if (timer.getTimeCycle() == null) {
-            throw new IllegalArgumentException("no timeDate, timeDuration or timeCycle");
-        }
-        return TimerSchedule.cycle(TimerSchedule.text(timer.getTimeCycle()), base);
+    /**
+     * Calculates the first occurrence of a timer that starts when an event or activity is reached: a {@code timeDate}
+     * at that date, even if it has passed, a {@code timeDuration} that long after the time reached, and a
+     * {@code timeCycle} at its first occurrence after the time reached.
+     *
+     * @param timer the time of the timer
+     * @param reached the time the event or activity was reached, the base time of durations
+     * @return the first occurrence, in milliseconds precision; empty if a cycle has none
+     * @throws ProcessEngineException if the timer is invalid
+     */
+    static Optional<Instant> first(final Timer timer, final Instant reached) throws ProcessEngineException {
+        return TimerSchedule.next(timer, reached, timer.kind() == Kind.CYCLE ? reached : Instant.MIN);
+    }
+
+    private static TimerSchedule parse(final Timer timer, final ZonedDateTime base) {
+        return switch (timer.kind()) {
+        case DATE -> new TimerSchedule(TimerSchedule.date(timer.value()), Period.ZERO, Duration.ZERO, 0, 0);
+        case DURATION -> TimerSchedule.repeated(base, timer.value(), 1, 1);
+        case CYCLE -> TimerSchedule.cycle(timer.value(), base);
+        };
     }
 
     private static TimerSchedule cycle(final String cycle, final ZonedDateTime base) {
@@ -101,7 +124,11 @@ record TimerSchedule(ZonedDateTime base, Period period, Duration time, long firs
                 : LocalDateTime.from(date).atZone(ZoneId.systemDefault());
     }
 
-    private static String text(final Expression expression) {
+    /**
+     * @param expression the time of a timer as written in the definition
+     * @return its text, stripped
+     */
+    static String text(final Expression expression) {
         return expression.getContent().stream()
                 .filter(String.class::isInstance)
                 .map(String.class::cast)
@@ -145,5 +172,66 @@ record TimerSchedule(ZonedDateTime base, Period period, Duration time, long firs
                 .plusDays(Math.multiplyExact((long) this.period.getDays(), intervals))
                 .plus(this.time.multipliedBy(intervals))
                 .toInstant().toEpochMilli());
+    }
+
+    /**
+     * The element of a {@code timerEventDefinition} that holds its time.
+     */
+    enum Kind {
+        /** {@code timeDate}. */
+        DATE,
+        /** {@code timeDuration}. */
+        DURATION,
+        /** {@code timeCycle}. */
+        CYCLE
+    }
+
+    /**
+     * The time of a timer.
+     *
+     * @param kind the element that holds it
+     * @param value its ISO 8601 value
+     */
+    record Timer(Kind kind, String value) {
+
+        /**
+         * @param timer a timer
+         * @return its time as written in the definition
+         * @throws ProcessEngineException if it has no time
+         */
+        static Timer written(final TimerEventDefinition timer) throws ProcessEngineException {
+            return new Timer(Timer.kind(timer), TimerSchedule.text(Timer.expression(timer)));
+        }
+
+        /**
+         * @param timer a timer
+         * @return the element holding its time
+         * @throws ProcessEngineException if it has none
+         */
+        static Kind kind(final TimerEventDefinition timer) throws ProcessEngineException {
+            if (timer.getTimeDate() != null) {
+                return Kind.DATE;
+            }
+            if (timer.getTimeDuration() != null) {
+                return Kind.DURATION;
+            }
+            if (timer.getTimeCycle() != null) {
+                return Kind.CYCLE;
+            }
+            throw new ProcessEngineException("Invalid timer: no timeDate, timeDuration or timeCycle");
+        }
+
+        /**
+         * @param timer a timer
+         * @return the expression holding its time
+         * @throws ProcessEngineException if it has none
+         */
+        static Expression expression(final TimerEventDefinition timer) throws ProcessEngineException {
+            return switch (Timer.kind(timer)) {
+            case DATE -> timer.getTimeDate();
+            case DURATION -> timer.getTimeDuration();
+            case CYCLE -> timer.getTimeCycle();
+            };
+        }
     }
 }

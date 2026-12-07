@@ -113,12 +113,13 @@ public interface ProcessStepRepository {
     /**
      * Records a failed execution of a step ({@link ProcessStep#errorDate()}, {@link ProcessStep#errorMessage()},
      * {@link ProcessStep#errorStackTrace()}), replacing an earlier failure. It is called after the transaction of the
-     * failed execution was rolled back.
+     * failed execution was rolled back, or, without stack trace, in the transaction that interrupts the step, e.g. by
+     * a boundary event.
      *
      * @param id the id of the step
      * @param errorDate the time the execution failed
      * @param errorMessage the message of the failure, may be {@code null}
-     * @param errorStackTrace the stack trace of the failure with all its causes
+     * @param errorStackTrace the stack trace of the failure with all its causes, {@code null} for an interruption
      * @throws NoSuchProcessStepException if no step with that id exists
      */
     void fail(UUID id, Date errorDate, String errorMessage, String errorStackTrace) throws NoSuchProcessStepException;
