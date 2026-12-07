@@ -2,6 +2,7 @@ package de.nemeses.spring.bpmn.exec;
 
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -19,7 +20,8 @@ import de.nemeses.spring.tasks.TaskService;
 /**
  * Looks up the {@link Invoker} for a flow node and triggers nodes through it. All {@code Invoker} beans are injected
  * and looked up by the exact class of the node ({@link Invoker#nodeType()}); each is passed through all
- * {@link InvokerEnhancer} beans in turn. Used by the {@link BpmnNodeExecutor}, the {@link ProcessEngineService} and
+ * {@link InvokerEnhancer} beans in turn, in their {@code @Order} (a {@code List}, because the order decides which
+ * enhancer wraps which). Used by the {@link BpmnNodeExecutor}, the {@link ProcessEngineService} and
  * {@link NodeTrigger#trigger(String, String, UUID)}, so invokers trigger other nodes without depending on this bean.
  */
 @Component
@@ -33,7 +35,7 @@ class InvokerRegistry {
 
     InvokerRegistry(final ProcessInstanceRepository instances, final ProcessStepRepository steps,
             final TaskService taskService, final ProcessDefinitionModelCache models,
-            final Collection<Invoker<?>> invokers, final Collection<InvokerEnhancer> enhancers) {
+            final Collection<Invoker<?>> invokers, final List<InvokerEnhancer> enhancers) {
         this.instanceRepository = instances;
         this.stepRepository = steps;
         this.tasks = taskService;
@@ -46,7 +48,7 @@ class InvokerRegistry {
      * @throws IllegalStateException if two invokers execute the same node type
      */
     private static Map<Class<? extends FlowNode>, Invoker<?>> byNodeType(final Collection<Invoker<?>> invokers,
-            final Collection<InvokerEnhancer> enhancers) {
+            final List<InvokerEnhancer> enhancers) {
         final Map<Class<? extends FlowNode>, Invoker<?>> byType = new HashMap<>();
         for (final Invoker<?> invoker : invokers) {
             final Invoker<?> other = byType.putIfAbsent(invoker.nodeType(), invoker);
@@ -61,7 +63,7 @@ class InvokerRegistry {
     }
 
     private static <T extends FlowNode> Invoker<T> enhance(final Invoker<T> invoker,
-            final Collection<InvokerEnhancer> enhancers) {
+            final List<InvokerEnhancer> enhancers) {
         Invoker<T> enhanced = invoker;
         for (final InvokerEnhancer enhancer : enhancers) {
             enhanced = enhancer.enhance(enhanced);

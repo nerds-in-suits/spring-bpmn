@@ -111,6 +111,23 @@ public class BpmnNodeExecutor extends JsonPayloadTaskImplementation<UUID> {
     }
 
     /**
+     * Runs other work than the node on a pending step, e.g. a timer of a boundary event of its activity: like
+     * {@link #execute}, in one transaction under the lock of the instance, but instead of {@link Invoker#execute} the
+     * action runs with the execution of the step. The action may complete steps and trigger nodes; afterwards the
+     * scope of the step is left if none of its steps is pending any more. Like {@link #executeNode}, a step that is no
+     * longer pending or whose instance has ended is skipped. A failure rolls back the transaction; the caller records
+     * it on the step with {@link #failed}.
+     *
+     * @param stepId the id of the pending step
+     * @param action the work
+     * @throws ProcessEngineException if the step or instance does not exist or the action failed (with the
+     *             {@link RuntimeException} as its cause, if it was one); the transaction is rolled back
+     */
+    public void executeOn(final UUID stepId, final StepAction action) throws ProcessEngineException {
+        this.transactions.execute(() -> this.executeStep(stepId, null, action));
+    }
+
+    /**
      * Marks the step as failed: records the time, the message and the stack trace (with all causes) of the failure on
      * it ({@link ProcessStep#errorDate()}, {@link ProcessStep#errorMessage()}, {@link ProcessStep#errorStackTrace()}).
      * The transaction of the step is already rolled back, so the record survives. The step stays pending.
@@ -154,6 +171,16 @@ public class BpmnNodeExecutor extends JsonPayloadTaskImplementation<UUID> {
      * <li>{@code parallelGateway} with more incoming flows (join): reaching it creates a step, which gets a task only
      * if a step is then pending at the gateway for every incoming flow. Executing it completes the oldest pending step
      * of each incoming flow and takes all outgoing flows once; if the set is no longer complete, nothing happens.</li>
+     * <li>{@code inclusiveGateway} and {@code complexGateway} with at most one incoming flow (fork): take every
+     * non-default outgoing flow without condition or whose condition is true, else the {@code default} flow; fail if
+     * there is none.</li>
+     * <li>{@code inclusiveGateway} with more incoming flows (join): reaching it parks the step without task. After
+     * every step, the joins of its scope that can continue get a task ({@link JoinTokens}); executing one completes
+     * the oldest pending step of each incoming flow with a step, once no token can arrive on another incoming flow,
+     * and takes the outgoing flows like a fork.</li>
+     * <li>{@code complexGateway} with more incoming flows (join): every arriving step is executed and evaluates the
+     * {@code activationCondition}; once it is true, the gateway joins one step per incoming flow, takes its outgoing
+     * flows like a fork and resets (see {@code gateway.ComplexGatewayInvoker}).</li>
      * <li>{@code callActivity}: a wait state. Reaching it starts an instance of the called process; when that child
      * instance ends, the step is executed, passes the variables back, completes and takes the outgoing flows like for
      * every activity.</li>
@@ -165,6 +192,11 @@ public class BpmnNodeExecutor extends JsonPayloadTaskImplementation<UUID> {
      * below).</li>
      * <li>{@code endEvent} with {@code terminateEventDefinition}: first completes all pending steps of the instance, or
      * of the sub-process it is in.</li>
+     * <li>{@code intermediateCatchEvent} with {@code timerEventDefinition}: reaching it creates its step with a task
+     * scheduled at the time of the timer; executing it takes all outgoing flows.</li>
+     * <li>{@code boundaryEvent} with {@code timerEventDefinition}: reaching its activity schedules its timer; when the
+     * timer fires while the activity step is pending, it interrupts the activity if it is interrupting, and the boundary
+     * event gets a step, whose execution takes all outgoing flows ({@link #executeOn}).</li>
      * <li>embedded {@code subProcess}: reaching it creates its step and triggers each start event inside it, with the
      * sub-process step as {@link ProcessStep#parentStepId() parent}; the sub-process step stays pending. Steps inside
      * it are created with the same parent. When no child step of the sub-process step is pending any more, a task is
@@ -189,7 +221,7 @@ public class BpmnNodeExecutor extends JsonPayloadTaskImplementation<UUID> {
      */
     @Transactional(rollbackFor = ProcessEngineException.class)
     public void executeNode(final UUID stepId) throws ProcessEngineException {
-        this.executeStep(stepId, null);
+        this.executeStep(stepId, null, null);
     }
 
     /**
@@ -215,16 +247,18 @@ public class BpmnNodeExecutor extends JsonPayloadTaskImplementation<UUID> {
                         + " with the null variable or value " + variable.getKey() + ".");
             }
         }
-        this.executeStep(stepId, completion);
+        this.executeStep(stepId, completion, null);
     }
 
     /**
-     * Executes a step; with {@code completion}, completes a waiting {@code userTask} step from outside. Meanwhile the
+     * Executes a step; with {@code completion}, completes a waiting {@code userTask} step from outside; with
+     * {@code action}, runs the action instead of the node ({@link #executeOn}). Meanwhile the
      * step id and the process instance id are in the {@link MDC}; both keys are removed afterwards. The step is
      * retrieved before the keys are put, since the process instance id comes from it; a missing step or process
      * instance fails as a {@link ProcessEngineException}.
      */
-    private void executeStep(final UUID stepId, final Map<String, Object> completion) throws ProcessEngineException {
+    private void executeStep(final UUID stepId, final Map<String, Object> completion, final StepAction action)
+            throws ProcessEngineException {
         try {
             final ProcessStep step = this.steps.retrieve(stepId);
             try (MDC.MDCCloseable _ = MDC.putCloseable(BpmnNodeExecutor.MDC_STEP_ID, stepId.toString());
@@ -260,7 +294,6 @@ public class BpmnNodeExecutor extends JsonPayloadTaskImplementation<UUID> {
                     throw new ProcessEngineException("Cannot complete step " + stepId + ", node '" + node.getId()
                             + "' is a " + node.getClass().getSimpleName() + ", not a UserTask.");
                 }
-                final Invoker<?> invoker = this.invokers.invoker(node);
                 final NodeExecution execution = new NodeExecution(this.invokers, instance, step, process, node,
                         document.getExpressionLanguage(), pendingAtNode.stream()
                                 .filter(pending -> SubProcessScopes.inSameScope(pending, step))
@@ -268,9 +301,16 @@ public class BpmnNodeExecutor extends JsonPayloadTaskImplementation<UUID> {
                 if (completion != null) {
                     execution.completion(completion);
                 }
-                final Collection<SequenceFlow> taken = BpmnNodeExecutor.run(invoker, node, execution);
+                final Collection<SequenceFlow> taken;
+                if (action == null) {
+                    taken = BpmnNodeExecutor.run(this.invokers.invoker(node), node, execution);
+                } else {
+                    action.run(execution);
+                    taken = List.of();
+                }
                 this.subProcesses.take(instance.id(), process, document.getExpressionLanguage(), taken,
                         execution.scope());
+                this.subProcesses.continueJoins(instance.id(), process, execution.scope());
                 this.subProcesses.leaveCompleted(instance.id(), execution.scope());
                 LoggerFactory.getLogger(this.getClass()).debug(
                         "Executed step {} (node {}) of process instance {}, taken flows {}",
@@ -284,5 +324,18 @@ public class BpmnNodeExecutor extends JsonPayloadTaskImplementation<UUID> {
     private static <T extends FlowNode> Collection<SequenceFlow> run(final Invoker<T> invoker,
             final FlowNode node, final NodeExecution execution) throws ProcessEngineException {
         return invoker.execute(invoker.nodeType().cast(node), execution);
+    }
+
+    /**
+     * Work that runs on a pending step instead of its node ({@link #executeOn}).
+     */
+    @FunctionalInterface
+    public interface StepAction {
+
+        /**
+         * @param execution the pending step, its (locked) process instance and process
+         * @throws ProcessEngineException if the work failed; rolls back the transaction
+         */
+        void run(NodeExecution execution) throws ProcessEngineException;
     }
 }

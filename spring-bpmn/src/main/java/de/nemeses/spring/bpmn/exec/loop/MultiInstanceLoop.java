@@ -75,10 +75,10 @@ import de.nemeses.spring.bpmn.repository.ProcessStepRepository;
  * @param <T> the type of activity
  */
 @SuppressWarnings({"PMD.CouplingBetweenObjects", "PMD.ExcessiveImports"}) // BPMN loop model, repositories, tasks
-class MultiInstanceLoop<T extends FlowNode> implements Invoker<T> {
+public class MultiInstanceLoop<T extends FlowNode> implements Invoker<T> {
 
     /** Suffix of the internal process variable collecting the outputs of the instances. */
-    static final String OUTPUTS_SUFFIX = ".loopOutputs";
+    public static final String OUTPUTS_SUFFIX = ".loopOutputs";
 
     /** Name of the variable holding the index of the instance in a {@code completionCondition}. */
     private static final String LOOP_COUNTER = "loopCounter";

@@ -72,6 +72,15 @@ public interface ProcessStepRepository {
     List<ProcessStep> pending(UUID instanceId, String nodeId);
 
     /**
+     * Reads all pending steps of an instance from the store, like {@link #pending(UUID, String)}, e.g. to decide
+     * whether a token can still arrive at the join of an inclusive gateway.
+     *
+     * @param instanceId the id of the process instance
+     * @return the pending steps of the instance at all nodes and in all scopes, oldest first
+     */
+    List<ProcessStep> pending(UUID instanceId);
+
+    /**
      * Reads the steps that ran or run inside an embedded sub-process from the store, like {@link #pending}.
      *
      * @param parentStepId the id of the step of the sub-process
@@ -111,14 +120,25 @@ public interface ProcessStepRepository {
     void complete(Collection<UUID> ids, Date endDate) throws NoSuchProcessStepException;
 
     /**
+     * Marks pending steps as joined by a {@code complexGateway} by setting their {@link ProcessStep#joinDate()}; they
+     * stay pending until the reset of the gateway completes them.
+     *
+     * @param ids the ids of the steps
+     * @param joinDate the time the steps were joined
+     * @throws NoSuchProcessStepException if one of the steps does not exist
+     */
+    void join(Collection<UUID> ids, Date joinDate) throws NoSuchProcessStepException;
+
+    /**
      * Records a failed execution of a step ({@link ProcessStep#errorDate()}, {@link ProcessStep#errorMessage()},
      * {@link ProcessStep#errorStackTrace()}), replacing an earlier failure. It is called after the transaction of the
-     * failed execution was rolled back.
+     * failed execution was rolled back, or, without stack trace, in the transaction that interrupts the step, e.g. by
+     * a boundary event.
      *
      * @param id the id of the step
      * @param errorDate the time the execution failed
      * @param errorMessage the message of the failure, may be {@code null}
-     * @param errorStackTrace the stack trace of the failure with all its causes
+     * @param errorStackTrace the stack trace of the failure with all its causes, {@code null} for an interruption
      * @throws NoSuchProcessStepException if no step with that id exists
      */
     void fail(UUID id, Date errorDate, String errorMessage, String errorStackTrace) throws NoSuchProcessStepException;

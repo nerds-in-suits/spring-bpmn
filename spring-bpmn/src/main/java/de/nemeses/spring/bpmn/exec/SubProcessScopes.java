@@ -1,6 +1,7 @@
 package de.nemeses.spring.bpmn.exec;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -8,6 +9,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import de.nemeses.spring.bpmn.model.bpmn20.FlowElement;
+import de.nemeses.spring.bpmn.model.bpmn20.FlowNode;
 import de.nemeses.spring.bpmn.model.bpmn20.Process;
 import de.nemeses.spring.bpmn.model.bpmn20.SequenceFlow;
 import de.nemeses.spring.bpmn.repository.NoSuchProcessStepException;
@@ -27,6 +29,9 @@ import de.nemeses.spring.tasks.TaskService;
  * two tokens in the same sub-process (two pending sub-process steps) are kept apart; a join only joins the pending
  * steps of its own scope ({@link #inSameScope}). Like a task without outgoing flow, a top-level sub-process without
  * outgoing flow does not end the instance; only a top-level end event does.
+ * <p>
+ * The joins of inclusive and complex gateways in the scope are checked after every step, too ({@link #continueJoins}),
+ * since their steps wait without task until no token can arrive on another incoming flow any more.
  */
 @Component
 class SubProcessScopes {
@@ -68,6 +73,33 @@ class SubProcessScopes {
             this.invokers.trigger(instanceId, process, language,
                     ProcessNavigator.flowNode(process, ((FlowElement) flow.getTargetRef()).getId()), flow.getId(),
                     parentStepId);
+        }
+    }
+
+    /**
+     * Triggers a {@value BpmnNodeExecutor#BEAN_NAME} task for the oldest pending step of each join of an inclusive or
+     * complex gateway in the scope that can continue ({@link JoinTokens#ready}). Skipped without reading the pending
+     * steps if the process has no such join. A join may get a task again before an earlier one ran; the later
+     * execution then finds nothing to join and takes no flow.
+     *
+     * @param instanceId the id of the process instance
+     * @param process the process
+     * @param parentStepId the scope of the step just executed, {@code null} at the top level
+     */
+    void continueJoins(final UUID instanceId, final Process process, final UUID parentStepId) {
+        final List<FlowNode> joins = ProcessNavigator.joins(process);
+        if (joins.isEmpty()) {
+            return;
+        }
+        final List<ProcessStep> pendingInScope = this.steps.pending(instanceId).stream()
+                .filter(step -> Objects.equals(step.parentStepId(), parentStepId))
+                .toList();
+        for (final FlowNode join : joins) {
+            JoinTokens.ready(process, join, pendingInScope).ifPresent(step -> {
+                this.taskService.trigger(BpmnNodeExecutor.BEAN_NAME, step.id());
+                LoggerFactory.getLogger(this.getClass()).debug(
+                        "Scheduled step {} of join {} of process instance {}", step.id(), join.getId(), instanceId);
+            });
         }
     }
 

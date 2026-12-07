@@ -31,6 +31,9 @@ import jakarta.persistence.criteria.CriteriaBuilder;
 @ConditionalOnMissingBean(ProcessStepRepository.class)
 public class JpaProcessStepRepository implements ProcessStepRepository {
 
+    /** Query parameter of the process instance id. */
+    private static final String INSTANCE_ID = "instanceId";
+
     private final EntityManager entityManager;
 
     JpaProcessStepRepository(final EntityManager entityManager) {
@@ -75,8 +78,17 @@ public class JpaProcessStepRepository implements ProcessStepRepository {
         return List.copyOf(this.entityManager.createQuery("select s from ProcessStepEntity s"
                 + " where s.instanceId = :instanceId and s.node = :nodeId and s.end is null order by s.start",
                 ProcessStepEntity.class)
-                .setParameter("instanceId", instanceId)
+                .setParameter(JpaProcessStepRepository.INSTANCE_ID, instanceId)
                 .setParameter("nodeId", nodeId)
+                .getResultList());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ProcessStep> pending(final UUID instanceId) {
+        return List.copyOf(this.entityManager.createQuery("select s from ProcessStepEntity s"
+                + " where s.instanceId = :instanceId and s.end is null order by s.start", ProcessStepEntity.class)
+                .setParameter(JpaProcessStepRepository.INSTANCE_ID, instanceId)
                 .getResultList());
     }
 
@@ -94,7 +106,7 @@ public class JpaProcessStepRepository implements ProcessStepRepository {
     public long countPending(final UUID instanceId) {
         return this.entityManager.createQuery("select count(s) from ProcessStepEntity s"
                 + " where s.instanceId = :instanceId and s.end is null", Long.class)
-                .setParameter("instanceId", instanceId)
+                .setParameter(JpaProcessStepRepository.INSTANCE_ID, instanceId)
                 .getSingleResult();
     }
 
@@ -144,6 +156,14 @@ public class JpaProcessStepRepository implements ProcessStepRepository {
 
     @Override
     @Transactional(rollbackFor = NoSuchProcessStepException.class)
+    public void join(final Collection<UUID> ids, final Date joinDate) throws NoSuchProcessStepException {
+        for (final UUID id : ids) {
+            this.entity(id).joinDate(joinDate);
+        }
+    }
+
+    @Override
+    @Transactional(rollbackFor = NoSuchProcessStepException.class)
     public void updateLoop(final UUID id, final Integer loopCounter, final Object loopItem)
             throws NoSuchProcessStepException {
         this.entity(id).loop(loopCounter, loopItem);
@@ -161,7 +181,7 @@ public class JpaProcessStepRepository implements ProcessStepRepository {
     public List<ProcessStep> steps(final UUID instanceId) {
         return List.copyOf(this.entityManager.createQuery("select s from ProcessStepEntity s"
                 + " where s.instanceId = :instanceId order by s.start", ProcessStepEntity.class)
-                .setParameter("instanceId", instanceId)
+                .setParameter(JpaProcessStepRepository.INSTANCE_ID, instanceId)
                 .getResultList());
     }
 
