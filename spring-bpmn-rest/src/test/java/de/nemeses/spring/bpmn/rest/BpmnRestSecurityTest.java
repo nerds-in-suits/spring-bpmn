@@ -47,12 +47,14 @@ import jakarta.servlet.http.Cookie;
     "spring.bpmn.rest.security.authority.read-instances=BPMN_READ",
     "spring.bpmn.rest.security.authority.deploy=BPMN_DEPLOY",
     "spring.bpmn.rest.security.authority.start-instance=BPMN_START",
-    "spring.bpmn.rest.security.authority.update-variables=BPMN_VARIABLES" })
+    "spring.bpmn.rest.security.authority.update-variables=BPMN_VARIABLES",
+    "spring.bpmn.rest.security.authority.deliver-message=BPMN_EVENTS",
+    "spring.bpmn.rest.security.authority.broadcast-signal=BPMN_EVENTS" })
 class BpmnRestSecurityTest {
 
     private static final String BASE = "/api/bpmn/v1";
 
-    private static final String[] ALL = {"BPMN_READ", "BPMN_DEPLOY", "BPMN_START", "BPMN_VARIABLES"};
+    private static final String[] ALL = {"BPMN_READ", "BPMN_DEPLOY", "BPMN_START", "BPMN_VARIABLES", "BPMN_EVENTS"};
 
     @Autowired
     private WebApplicationContext context;
