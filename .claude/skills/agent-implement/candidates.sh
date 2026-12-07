@@ -80,7 +80,7 @@ prcomments() {
 }
 
 # Date of the last time label $2 was added to issue $1 (GitHub timeline "labeled" event); empty if never.
-# Claude never adds labels, so every such event is the user's.
+# Claude never adds the agent-* labels, so every such event is the user's.
 labelled() {
   gh api --paginate "repos/{owner}/{repo}/issues/$1/timeline" \
     --jq ".[] | select(.event == \"labeled\" and .label.name == \"$2\") | .created_at" | sort | tail -n 1
