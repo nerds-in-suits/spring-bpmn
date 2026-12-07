@@ -278,12 +278,8 @@ pre {
   white-space: nowrap;
 }
 
-dialog textarea {
-  display: block;
-  width: 100%;
-  box-sizing: border-box;
-  margin-top: 4px;
-  font-family: monospace;
+dialog table {
+  min-width: 480px;
 }
 
 dialog .buttons {
