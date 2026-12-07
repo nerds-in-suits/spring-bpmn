@@ -20,7 +20,9 @@ import jakarta.xml.bind.JAXBElement;
 /**
  * Registers the DMN documents of all {@link DecisionDefinitionSource}s on startup. Each decision of a document is
  * registered separately under its {@code name}; the whole document is stored as XML. A decision is skipped if the
- * latest registered version has the same MD5 hash. Its expressions are not checked until it is evaluated.
+ * latest registered version has the same MD5 hash. Its FEEL expressions are converted to SpEL when it is parsed
+ * ({@link de.nemeses.spring.bpmn.dmn.feel.FeelDmnPreProcessor}), so invalid or unsupported FEEL fails here; other
+ * expressions are not checked until it is evaluated.
  */
 public class DecisionDefinitionRegistrar implements ApplicationRunner {
 
