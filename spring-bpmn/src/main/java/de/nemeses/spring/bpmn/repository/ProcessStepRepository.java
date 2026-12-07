@@ -72,6 +72,15 @@ public interface ProcessStepRepository {
     List<ProcessStep> pending(UUID instanceId, String nodeId);
 
     /**
+     * Reads all pending steps of an instance from the store, like {@link #pending(UUID, String)}, e.g. to decide
+     * whether a token can still arrive at the join of an inclusive gateway.
+     *
+     * @param instanceId the id of the process instance
+     * @return the pending steps of the instance at all nodes and in all scopes, oldest first
+     */
+    List<ProcessStep> pending(UUID instanceId);
+
+    /**
      * Reads the steps that ran or run inside an embedded sub-process from the store, like {@link #pending}.
      *
      * @param parentStepId the id of the step of the sub-process
@@ -109,6 +118,16 @@ public interface ProcessStepRepository {
      * @throws NoSuchProcessStepException if one of the steps does not exist
      */
     void complete(Collection<UUID> ids, Date endDate) throws NoSuchProcessStepException;
+
+    /**
+     * Marks pending steps as joined by a {@code complexGateway} by setting their {@link ProcessStep#joinDate()}; they
+     * stay pending until the reset of the gateway completes them.
+     *
+     * @param ids the ids of the steps
+     * @param joinDate the time the steps were joined
+     * @throws NoSuchProcessStepException if one of the steps does not exist
+     */
+    void join(Collection<UUID> ids, Date joinDate) throws NoSuchProcessStepException;
 
     /**
      * Records a failed execution of a step ({@link ProcessStep#errorDate()}, {@link ProcessStep#errorMessage()},

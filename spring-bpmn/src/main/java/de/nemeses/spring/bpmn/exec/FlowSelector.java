@@ -48,6 +48,37 @@ public class FlowSelector {
     }
 
     /**
+     * Selects the flows a fork of an inclusive or complex gateway takes. Unlike {@link #activity}, it takes the
+     * {@code default} flow only if it takes no other flow, also if that one has no condition.
+     *
+     * @param gatewayId the id of the gateway
+     * @param defaultFlow its {@code default} flow, may be {@code null}
+     * @param outgoing the flows leaving the gateway, in document order
+     * @param language the default expression language of the document
+     * @param variables the process variables
+     * @return every non-default flow without condition or whose condition is true, else the default flow
+     * @throws ProcessEngineException if there is no such flow or a condition cannot be evaluated
+     */
+    public Collection<SequenceFlow> inclusive(final String gatewayId, final Object defaultFlow,
+            final List<SequenceFlow> outgoing, final String language, final Map<String, Object> variables)
+            throws ProcessEngineException {
+        final Collection<SequenceFlow> taken = new ArrayList<>();
+        for (final SequenceFlow flow : outgoing) {
+            if (!flow.equals(defaultFlow) && this.isTrue(flow, language, variables)) {
+                taken.add(flow);
+            }
+        }
+        if (taken.isEmpty() && defaultFlow instanceof final SequenceFlow flow && outgoing.contains(flow)) {
+            taken.add(flow);
+        }
+        if (taken.isEmpty()) {
+            throw new ProcessEngineException("Gateway '" + gatewayId
+                    + "' has no outgoing flow whose condition is true and no default flow.");
+        }
+        return taken;
+    }
+
+    /**
      * @param activity the activity
      * @param outgoing the flows leaving the activity
      * @param language the default expression language of the document

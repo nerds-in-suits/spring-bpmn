@@ -37,7 +37,7 @@ public class InMemoryProcessStepRepository implements ProcessStepRepository {
             throws NoSuchProcessInstanceException {
         this.instances.retrieve(instanceId);
         final ProcessStep step = new Step(UUID.randomUUID(), instanceId, nodeId, incomingFlowId, parentStepId,
-                loopCounter, loopItem, new Date(), null, null, null, null);
+                loopCounter, loopItem, new Date(), null, null, null, null, null);
         this.created.add(step);
         return step;
     }
@@ -52,6 +52,13 @@ public class InMemoryProcessStepRepository implements ProcessStepRepository {
         return this.created.stream()
                 .filter(step -> step.processInstanceId().equals(instanceId) && step.nodeId().equals(nodeId)
                         && step.endDate() == null)
+                .toList();
+    }
+
+    @Override
+    public List<ProcessStep> pending(final UUID instanceId) {
+        return this.created.stream()
+                .filter(step -> step.processInstanceId().equals(instanceId) && step.endDate() == null)
                 .toList();
     }
 
@@ -101,7 +108,18 @@ public class InMemoryProcessStepRepository implements ProcessStepRepository {
             final ProcessStep old = this.created.get(index);
             this.created.set(index, new Step(id, old.processInstanceId(), old.nodeId(), old.incomingFlowId(),
                     old.parentStepId(), old.loopCounter(), old.loopItem(), old.startDate(), endDate,
-                    old.errorDate(), old.errorMessage(), old.errorStackTrace()));
+                    old.errorDate(), old.errorMessage(), old.errorStackTrace(), old.joinDate()));
+        }
+    }
+
+    @Override
+    public void join(final Collection<UUID> ids, final Date joinDate) throws NoSuchProcessStepException {
+        for (final UUID id : ids) {
+            final int index = this.index(id);
+            final ProcessStep old = this.created.get(index);
+            this.created.set(index, new Step(id, old.processInstanceId(), old.nodeId(), old.incomingFlowId(),
+                    old.parentStepId(), old.loopCounter(), old.loopItem(), old.startDate(), old.endDate(),
+                    old.errorDate(), old.errorMessage(), old.errorStackTrace(), joinDate));
         }
     }
 
@@ -112,7 +130,7 @@ public class InMemoryProcessStepRepository implements ProcessStepRepository {
         final ProcessStep old = this.created.get(index);
         this.created.set(index, new Step(id, old.processInstanceId(), old.nodeId(), old.incomingFlowId(),
                 old.parentStepId(), loopCounter, loopItem, old.startDate(), old.endDate(),
-                old.errorDate(), old.errorMessage(), old.errorStackTrace()));
+                old.errorDate(), old.errorMessage(), old.errorStackTrace(), old.joinDate()));
     }
 
     @Override
@@ -122,7 +140,7 @@ public class InMemoryProcessStepRepository implements ProcessStepRepository {
         final ProcessStep old = this.created.get(index);
         this.created.set(index, new Step(id, old.processInstanceId(), old.nodeId(), old.incomingFlowId(),
                 old.parentStepId(), old.loopCounter(), old.loopItem(), old.startDate(), old.endDate(),
-                errorDate, errorMessage, errorStackTrace));
+                errorDate, errorMessage, errorStackTrace, old.joinDate()));
     }
 
     @Override
@@ -154,9 +172,10 @@ public class InMemoryProcessStepRepository implements ProcessStepRepository {
      * @param errorDate the time of the last failure
      * @param errorMessage the message of the last failure
      * @param errorStackTrace the stack trace of the last failure
+     * @param joinDate the time a complex gateway joined the step
      */
     record Step(UUID id, UUID processInstanceId, String nodeId, String incomingFlowId, UUID parentStepId,
             Integer loopCounter, Object loopItem, Date startDate, Date endDate, Date errorDate, String errorMessage,
-            String errorStackTrace) implements ProcessStep {
+            String errorStackTrace, Date joinDate) implements ProcessStep {
     }
 }

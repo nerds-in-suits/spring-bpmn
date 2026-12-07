@@ -129,14 +129,16 @@ Package-private helpers are listed when they hold engine behaviour.
 - `Invoker`: triggers (`trigger()`, when a node is reached: creates its steps and schedules their tasks) and executes (`execute()`, runs a pending step) the flow nodes of one type (`nodeType()`, exact class); at most one bean per type. The implementations live in the sub-packages below.
 - `InvokerEnhancer`: wraps invokers in another `Invoker` of the same node type where needed (e.g. a loop around an activity); all enhancer beans are injected into `InvokerRegistry`, which passes every invoker through each of them in their `@Order`.
 - `InvokerRegistry`: collects the `Invoker` beans by node type, enhanced by all `InvokerEnhancer` beans, and triggers nodes through them; used by `BpmnNodeExecutor`, `ProcessEngineService` and `NodeTrigger`.
-- `NodeExecution`: the step an `Invoker` executes (instance, step, flows, expression language, flow scope, loop instance, completion variables of a user task); completes steps.
+- `JoinTokens`: decides by the BPMN rule of the inclusive gateway whether a token can still arrive at the join of an inclusive or complex gateway, and whether such a join can continue.
+- `NodeExecution`: the step an `Invoker` executes (instance, step, flows, expression language, flow scope, loop instance, completion variables of a user task); completes steps, marks the steps joined by a complex gateway and tells whether a token can still arrive at a join.
 - `NodeTrigger`: how an `Invoker` reaches its node (instance, incoming flow, scope, loop data); creates and schedules steps, also for a time, finds the boundary events of the node and triggers other nodes.
 - `ProcessDefinitionModelCache`: keeps the parsed BPMN document of each process definition, keyed by name and creation date, held softly; used by `ProcessEngineService` and `BpmnNodeExecutor` instead of parsing `bpmnXml` again.
 - `ProcessEngineException`: checked exception of all engine operations.
 - `ProcessEngineService`: public entry to start process instances (at the start events without event definition, or at a given one), to deliver messages and broadcast signals (`deliverMessage`, `broadcastSignal`), to list (per instance, or paged across all running instances) and complete their open user tasks and to update their variables (merge or replace, without the instance lock).
+- `ProcessInstanceEnd`: ends an instance once a top-level end event was reached and no step is pending, and resumes a waiting call activity step; used by the end event and by a complex gateway finishing its reset.
 - `ProcessNavigator`: finds flow nodes and sequence flows in a process, including nested sub-processes.
 - `StepTransactions`: runs the execution of a step in a transaction of the application's transaction manager.
-- `SubProcessScopes`: triggers the target nodes of the flows taken in their scope and schedules leaving embedded sub-processes.
+- `SubProcessScopes`: triggers the target nodes of the flows taken in their scope, schedules leaving embedded sub-processes and schedules the joins of inclusive and complex gateways that can continue.
 
 ### `de.nemeses.spring.bpmn.exec.*` invokers (module `spring-bpmn`)
 
@@ -152,7 +154,9 @@ Package-private helpers are listed when they hold engine behaviour.
 - `event.TimerEvaluator`: evaluates the time of the timer of an intermediate or boundary event, also from SpEL, when it is reached.
 - `event.TimerSchedule`: calculates the occurrences of a `timerEventDefinition`.
 - `event.TimerStartTask`: the `timerStartTask` task bean; schedules the timer start events of a newly registered definition version and starts instances from them.
+- `gateway.ComplexGatewayInvoker`: forks at a `complexGateway` and joins on its `activationCondition`, followed by a reset.
 - `gateway.ExclusiveGatewayInvoker`: takes one outgoing flow of an `exclusiveGateway`.
+- `gateway.InclusiveGatewayInvoker`: forks at an `inclusiveGateway` and joins once no token can arrive on another incoming flow.
 - `gateway.ParallelGatewayInvoker`: forks and joins at a `parallelGateway`.
 - `loop.MultiInstanceLoop`, `loop.MultiInstanceLoopEnhancer`: wrap the invoker of every activity type and run `multiInstanceLoopCharacteristics` with one step per instance below the pending activity step.
 - `subprocess.SubProcessInvoker`: enters and leaves an embedded `subProcess`.
@@ -180,9 +184,9 @@ Package-private helpers are listed when they hold engine behaviour.
 - `ProcessInstancePage`: one page of `ProcessInstanceRepository.query` with the total count.
 - `ProcessInstanceRepository`: stores instances; `lock` serializes the steps of one instance; `query` pages through the instances filtered by definition and state, `countByDefinition` counts them per definition name.
 - `ProcessInstanceSort`: sort order of `ProcessInstanceRepository.query` (start or end date).
-- `ProcessStep`: one execution of a flow node; pending while `endDate` is null; `parentStepId()` is the enclosing sub-process or multi-instance activity step; `loopCounter()`/`loopItem()` hold loop data; `errorDate()`/`errorMessage()`/`errorStackTrace()` hold its last failure, or the interruption by a boundary event without stack trace.
+- `ProcessStep`: one execution of a flow node; pending while `endDate` is null; `parentStepId()` is the enclosing sub-process or multi-instance activity step; `loopCounter()`/`loopItem()` hold loop data; `errorDate()`/`errorMessage()`/`errorStackTrace()` hold its last failure, or the interruption by a boundary event without stack trace; `joinDate()` marks a step joined by a complex gateway during its reset.
 - `ProcessStepPage`: one page of `ProcessStepRepository.queryPending` with the total count.
-- `ProcessStepRepository`: stores steps, which are never deleted and form the trail of an instance; `fail` records the last failure of a step; `queryPending` pages through the pending steps of running instances at given nodes per definition version (`DefinitionNodes`).
+- `ProcessStepRepository`: stores steps, which are never deleted and form the trail of an instance; `fail` records the last failure of a step; `join` marks steps joined by a complex gateway; `queryPending` pages through the pending steps of running instances at given nodes per definition version (`DefinitionNodes`).
 - `ProcessStepSort`: sort order of `ProcessStepRepository.queryPending` (start date, definition name or node id).
 
 ### `de.nemeses.spring.bpmn.repository.jpa` (module `spring-bpmn-repository-jpa`)

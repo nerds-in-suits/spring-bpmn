@@ -15,6 +15,9 @@ import java.util.UUID;
  * If executing the step failed, {@link #errorDate()}, {@link #errorMessage()} and {@link #errorStackTrace()} describe
  * the last failure; they are kept when a later attempt succeeds, so the trail shows that the step failed. A step
  * interrupted by a boundary event is completed with an error date and message, but without stack trace.
+ * <p>
+ * A step joined by a {@code complexGateway} stays pending until the reset of the gateway is finished; meanwhile its
+ * {@link #joinDate()} is set and it is no token any more for the joins of inclusive and complex gateways.
  */
 public interface ProcessStep {
 
@@ -68,6 +71,12 @@ public interface ProcessStep {
      * @return the time the step was completed, or {@code null} while it is pending
      */
     Date endDate();
+
+    /**
+     * @return the time a {@code complexGateway} joined this pending step at its activation or absorbed it during its
+     *         reset; {@code null} for every other step
+     */
+    Date joinDate();
 
     /**
      * @return the time executing the step failed the last time, or {@code null} if it never failed

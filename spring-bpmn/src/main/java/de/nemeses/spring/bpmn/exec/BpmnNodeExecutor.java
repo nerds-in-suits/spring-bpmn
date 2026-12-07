@@ -171,6 +171,16 @@ public class BpmnNodeExecutor extends JsonPayloadTaskImplementation<UUID> {
      * <li>{@code parallelGateway} with more incoming flows (join): reaching it creates a step, which gets a task only
      * if a step is then pending at the gateway for every incoming flow. Executing it completes the oldest pending step
      * of each incoming flow and takes all outgoing flows once; if the set is no longer complete, nothing happens.</li>
+     * <li>{@code inclusiveGateway} and {@code complexGateway} with at most one incoming flow (fork): take every
+     * non-default outgoing flow without condition or whose condition is true, else the {@code default} flow; fail if
+     * there is none.</li>
+     * <li>{@code inclusiveGateway} with more incoming flows (join): reaching it parks the step without task. After
+     * every step, the joins of its scope that can continue get a task ({@link JoinTokens}); executing one completes
+     * the oldest pending step of each incoming flow with a step, once no token can arrive on another incoming flow,
+     * and takes the outgoing flows like a fork.</li>
+     * <li>{@code complexGateway} with more incoming flows (join): every arriving step is executed and evaluates the
+     * {@code activationCondition}; once it is true, the gateway joins one step per incoming flow, takes its outgoing
+     * flows like a fork and resets (see {@code gateway.ComplexGatewayInvoker}).</li>
      * <li>{@code callActivity}: a wait state. Reaching it starts an instance of the called process; when that child
      * instance ends, the step is executed, passes the variables back, completes and takes the outgoing flows like for
      * every activity.</li>
@@ -300,6 +310,7 @@ public class BpmnNodeExecutor extends JsonPayloadTaskImplementation<UUID> {
                 }
                 this.subProcesses.take(instance.id(), process, document.getExpressionLanguage(), taken,
                         execution.scope());
+                this.subProcesses.continueJoins(instance.id(), process, execution.scope());
                 this.subProcesses.leaveCompleted(instance.id(), execution.scope());
                 LoggerFactory.getLogger(this.getClass()).debug(
                         "Executed step {} (node {}) of process instance {}, taken flows {}",
