@@ -79,6 +79,8 @@ public record BpmnRestProperties(
      *            {@code /process-instance/{id}/variables/**} ({@code update-variables}).
      * @param completeUserTask {@code POST /user-tasks/{id}/complete}; Camunda {@code POST /task/{id}/complete}
      *            ({@code complete-user-task}).
+     * @param deliverMessage {@code POST /messages} ({@code deliver-message}).
+     * @param broadcastSignal {@code POST /signals} ({@code broadcast-signal}).
      */
     public record Authority(
             String readDefinitions,
@@ -86,6 +88,8 @@ public record BpmnRestProperties(
             String readInstances,
             String startInstance,
             String updateVariables,
-            String completeUserTask) {
+            String completeUserTask,
+            @DefaultValue("") String deliverMessage,
+            @DefaultValue("") String broadcastSignal) {
     }
 }
