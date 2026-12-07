@@ -6,6 +6,7 @@ import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -145,6 +146,21 @@ public final class NodeExecution {
     }
 
     /**
+     * Decides for the join of an inclusive or complex gateway whether a token can still arrive on one of its incoming
+     * flows without token ({@link JoinTokens}), reading the pending steps of the scope of the step from the store.
+     *
+     * @param occupiedFlowIds the ids of the incoming flows of the node that have a token
+     * @return whether a pending step of the scope can reach an incoming flow without token, but none with token
+     */
+    public boolean canArrive(final Collection<String> occupiedFlowIds) {
+        return JoinTokens.canArrive(this.process, this.node,
+                this.registry.steps().pending(this.processInstance.id()).stream()
+                        .filter(other -> Objects.equals(other.parentStepId(), this.processStep.parentStepId()))
+                        .toList(),
+                occupiedFlowIds);
+    }
+
+    /**
      * @return the loop instance this execution runs for ({@link #forLoopInstance}), {@code null} for an execution of
      *         the node itself
      */
@@ -228,6 +244,22 @@ public final class NodeExecution {
             this.completed |= stepIds.contains(this.processStep.id());
         } catch (final NoSuchProcessStepException e) {
             throw new ProcessEngineException("Cannot complete steps " + stepIds + " of process instance "
+                    + this.processInstance.id() + ".", e);
+        }
+    }
+
+    /**
+     * Marks pending steps of the instance as joined by a complex gateway ({@link ProcessStep#joinDate()}); they stay
+     * pending until the gateway completes them at the end of its reset.
+     *
+     * @param stepIds the ids of the steps to mark
+     * @throws ProcessEngineException if a step does not exist
+     */
+    public void join(final Collection<UUID> stepIds) throws ProcessEngineException {
+        try {
+            this.registry.steps().join(stepIds, new Date());
+        } catch (final NoSuchProcessStepException e) {
+            throw new ProcessEngineException("Cannot join steps " + stepIds + " of process instance "
                     + this.processInstance.id() + ".", e);
         }
     }

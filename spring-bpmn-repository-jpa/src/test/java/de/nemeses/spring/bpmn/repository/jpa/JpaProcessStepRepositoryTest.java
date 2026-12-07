@@ -115,6 +115,26 @@ class JpaProcessStepRepositoryTest {
     }
 
     @Test
+    void testPendingOfInstanceAndJoin() throws NoSuchProcessInstanceException, NoSuchProcessStepException {
+        final ProcessStep first = this.repository.create(this.instance.id(), "a", null, null);
+        final ProcessStep subProcess = this.repository.create(this.instance.id(), "sp", "f", null);
+        final ProcessStep child = this.repository.create(this.instance.id(), "join", "f2", subProcess.id());
+        final ProcessStep completed = this.repository.create(this.instance.id(), "b", "f3", null);
+        this.repository.complete(List.of(completed.id()), new Date());
+
+        Assertions.assertEquals(Set.of(first.id(), subProcess.id(), child.id()),
+                Set.copyOf(JpaProcessStepRepositoryTest.ids(this.repository.pending(this.instance.id()))));
+        Assertions.assertNull(this.repository.retrieve(child.id()).joinDate());
+
+        this.repository.join(List.of(child.id()), new Date(3000));
+        final ProcessStep joined = this.repository.retrieve(child.id());
+        Assertions.assertEquals(3000, joined.joinDate().getTime());
+        Assertions.assertNull(joined.endDate(), "still pending");
+        Assertions.assertThrows(NoSuchProcessStepException.class,
+                () -> this.repository.join(List.of(UUID.randomUUID()), new Date()));
+    }
+
+    @Test
     void testFailRecordsLastError() throws NoSuchProcessInstanceException, NoSuchProcessStepException {
         final ProcessStep step = this.repository.create(this.instance.id(), "st", "f", null);
         Assertions.assertNull(this.repository.retrieve(step.id()).errorDate());

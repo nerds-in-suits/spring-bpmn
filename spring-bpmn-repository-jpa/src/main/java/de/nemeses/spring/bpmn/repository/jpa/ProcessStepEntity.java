@@ -61,6 +61,10 @@ public class ProcessStepEntity implements ProcessStep {
     @Column(name = "end_date")
     private Date end;
 
+    /** The time a complex gateway joined the pending step; {@code null} for every other step. */
+    @Column(name = "join_date")
+    private Date joined;
+
     @Column(name = "error_date")
     private Date failed;
 
@@ -147,6 +151,11 @@ public class ProcessStepEntity implements ProcessStep {
     }
 
     @Override
+    public Date joinDate() {
+        return this.joined;
+    }
+
+    @Override
     public Date errorDate() {
         return this.failed;
     }
@@ -183,5 +192,9 @@ public class ProcessStepEntity implements ProcessStep {
 
     void endDate(final Date endDate) {
         this.end = endDate;
+    }
+
+    void joinDate(final Date joinDate) {
+        this.joined = joinDate;
     }
 }
