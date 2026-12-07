@@ -5,7 +5,8 @@
 #                             and is implemented in a later run from its refined description.
 #   "skip: blocked by #A,#B"  an open issue blocks it (GitHub "Blocked by").
 #   "merge PR #P"             its open PR conflicts with main.
-#   "follow-up PR #P"         its open PR has unresolved review threads, or the user commented on the issue after the PR's last commit.
+#   "follow-up PR #P"         its open PR has unresolved review threads, or the user commented on the issue after the PR's last commit,
+#                             or on the PR itself (conversation, review comment, review body) after its last commit and Claude's last PR reply.
 #   "skip: open PR #P"        its open PR waits for review.
 #   "close: merged PR #P"     a merged PR references it, but the issue is still open (housekeeping).
 #   "skip: branch <name>"     a branch feature/issue-N-* or bugfix/issue-N-* exists on origin without a PR.
@@ -14,7 +15,7 @@
 #                             from agent-refine to agent-implement) counts as the user's reply.
 #   "work"                    start an implementing agent.
 # Then dumps the prompt data (title, URL, body, comments) of every issue with verdict "work" or "follow-up",
-# and the PR data (URL, branch) of every "merge" and "follow-up" verdict.
+# and the PR data (URL, branch, and for "follow-up" the PR's comments) of every "merge" and "follow-up" verdict.
 # Read-only: it only queries GitHub.
 # Needs bash, git and gh only (JSON is processed with gh's built-in --jq).
 # Run from the repository root: bash .claude/skills/agent-implement/candidates.sh [--refining N,M]
@@ -55,6 +56,27 @@ unresolved() {
         pullRequest(number: $n) { reviewThreads(first: 100) { nodes { isResolved } } }
       }
     }' --jq '[.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not)] | length'
+}
+
+# Comments on PR $1 (conversation comments, review comments, non-empty review bodies), oldest first,
+# piped through the jq filter $2; each comment is {date, claude, kind, body}.
+prcomments() {
+  gh api graphql -F owner='{owner}' -F repo='{repo}' -F n="$1" -f query='
+    query($owner: String!, $repo: String!, $n: Int!) {
+      repository(owner: $owner, name: $repo) {
+        pullRequest(number: $n) {
+          comments(last: 100) { nodes { createdAt body } }
+          reviews(last: 100) {
+            nodes { submittedAt state body comments(first: 100) { nodes { createdAt body path line originalLine } } }
+          }
+        }
+      }
+    }' --jq '.data.repository.pullRequest
+    | [(.comments.nodes[] | {date: .createdAt, kind: "conversation", body}),
+       (.reviews.nodes[] | select(.body != "") | {date: .submittedAt, kind: "review \(.state)", body}),
+       (.reviews.nodes[].comments.nodes[]
+         | {date: .createdAt, kind: "review comment \(.path):\(.line // .originalLine)", body})]
+    | map(. + {claude: (.body | startswith("🤖 Claude:"))}) | sort_by(.date) | '"$2"
 }
 
 # Date of the last time label $2 was added to issue $1 (GitHub timeline "labeled" event); empty if never.
@@ -120,14 +142,23 @@ while IFS=$'\t' read -r number lastClaude lastComment lastHuman title; do
     fi
     if [ "$mergeable" = CONFLICTING ]; then
       verdict="merge PR #$pr"
-    elif [ "$(unresolved "$pr")" != 0 ] || { [ "$lastClaude" = false ] && [[ "$lastHuman" > "$lastCommit" ]]; }; then
-      verdict="follow-up PR #$pr"
-      work+=("$number")
     else
-      verdict="skip: open PR #$pr"
+      # Date of the user's last PR comment after Claude's last PR comment; "-" if none.
+      prHuman=$(prcomments "$pr" '(map(select(.claude)) | last | .date // "") as $c
+        | map(select((.claude | not) and .date > $c)) | last | .date // "-"')
+      if [ "$(unresolved "$pr")" != 0 ] || [[ "$prHuman" > "$lastCommit" ]] \
+          || { [ "$lastClaude" = false ] && [[ "$lastHuman" > "$lastCommit" ]]; }; then
+        verdict="follow-up PR #$pr"
+        work+=("$number")
+      else
+        verdict="skip: open PR #$pr"
+      fi
     fi
-    if [ "$mergeable" = CONFLICTING ] || [ "${verdict#follow-up}" != "$verdict" ]; then
+    if [ "$mergeable" = CONFLICTING ]; then
       prInfo+=("$(printf '===== PR #%s of issue #%s\nURL: %s\nBranch: %s\nMergeable: %s' "$pr" "$number" "$url" "$branch" "$mergeable")")
+    elif [ "${verdict#follow-up}" != "$verdict" ]; then
+      prInfo+=("$(printf '===== PR #%s of issue #%s\nURL: %s\nBranch: %s\nMergeable: %s\n%s' "$pr" "$number" "$url" "$branch" "$mergeable" \
+        "$(prcomments "$pr" 'map("----- PR comment \(.date) \(.kind)\n\(.body | gsub("\r"; ""))\n") | join("")')")")
     fi
   fi
 
