@@ -2,6 +2,7 @@
 
 REST API (JSON) of [`spring-bpmn`](../spring-bpmn/README.md) (`de.nemeses.spring:spring-bpmn-rest`).
 
+- Messages and signals: delivery of a message and broadcast of a signal, by the id of its root element, to the start events waiting for it.
 - Process definitions, addressed by name: list with instance counts, versions, BPMN XML and, if enabled, deployment of BPMN documents.
 - Process instances: paged list filtered by definition and state, details with variables, the BPMN XML of their definition version, start, and their steps filtered and sorted by state, node type and dates.
 - Process variables: read, merge (JSON Merge Patch), replace, and set or remove a single variable of a running instance.

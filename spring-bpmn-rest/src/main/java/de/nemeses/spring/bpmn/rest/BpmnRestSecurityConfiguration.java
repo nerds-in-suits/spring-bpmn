@@ -104,6 +104,10 @@ class BpmnRestSecurityConfiguration {
                     }
                     BpmnRestSecurityConfiguration.require(requests.requestMatchers(HttpMethod.POST,
                             base + "/user-tasks/*/complete"), authority.completeUserTask());
+                    BpmnRestSecurityConfiguration.require(requests.requestMatchers(HttpMethod.POST,
+                            base + "/messages"), authority.deliverMessage());
+                    BpmnRestSecurityConfiguration.require(requests.requestMatchers(HttpMethod.POST,
+                            base + "/signals"), authority.broadcastSignal());
                     requests.anyRequest().denyAll();
                 })
                 .exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(problems)

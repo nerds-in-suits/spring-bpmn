@@ -213,7 +213,7 @@ Package-private helpers are listed when they hold engine behaviour.
 
 ### `de.nemeses.spring.bpmn.rest` (module `spring-bpmn-rest`)
 
-- `*Dto`, `StartProcessRequest`: JSON records of the requests and responses; dates are ISO-8601 instants.
+- `*Dto`, `*Request`: JSON records of the requests and responses; dates are ISO-8601 instants.
 - `BpmnRestAutoConfiguration`: registers the controllers in a servlet web application with a `ProcessEngineService` and prefixes their paths with `spring.bpmn.rest.base-path`; fails the startup if Spring Security is missing, unless `spring.bpmn.rest.security.enabled=false` is set explicitly (then it logs a warning).
 - `BpmnRestExceptionHandler`: maps the exceptions of the controllers to RFC 9457 problem details (404 for unknown entities, 422 for other `ProcessEngineException`s, 400 for invalid requests).
 - `BpmnRestHttpSecurityCustomizer`: beans that adapt the chain `bpmnRestSecurityFilterChain` before it is built, e.g. to add bearer tokens.
@@ -221,6 +221,7 @@ Package-private helpers are listed when they hold engine behaviour.
 - `BpmnRestProperties`: the `spring.bpmn.rest.*` settings.
 - `BpmnRestSecurityConfiguration`: the replaceable chain `bpmnRestSecurityFilterChain` for `<base-path>/**` (session or HTTP Basic, one authority property per operation, CSRF for cookie sessions), ordered before the application's chains and Spring Boot's default chain.
 - `BpmnRestSecurityProblems`: answers rejected requests with `401` or `403` problem details instead of a login redirect.
+- `EventController`: `/messages` and `/signals`; delivers messages and broadcasts signals through `ProcessEngineService` and answers the number of waiting tasks made due.
 - `Paging`: checks the `page` and `size` parameters of the paged lists and limits the size to `spring.bpmn.rest.max-page-size`.
 - `ProcessDefinitionController`: `/process-definitions`, addressed by name; lists the latest versions with instance counts, reads versions and BPMN XML, deploys BPMN documents if enabled; no deletion.
 - `ProcessInstanceController`: `/process-instances`; pages, reads and starts instances, serves the BPMN XML of their definition version and lists their steps, filtered and sorted, with the node type from the model.
@@ -301,7 +302,9 @@ Bind them with one `@ConfigurationProperties` record per module and `@DefaultVal
 | `spring.bpmn.rest.default-page-size` | `spring-bpmn-rest` | `20` | Page size of paged lists (`GET /process-instances`, `GET /user-tasks`) without `size` parameter; positive (`BpmnRestProperties`). |
 | `spring.bpmn.rest.deployment-enabled` | `spring-bpmn-rest` | `false` | Whether `POST /process-definitions` deploys BPMN documents at runtime; if `false` it answers `403 Forbidden`; also applies to `POST /deployment/create` of `spring-bpmn-camunda7` (`BpmnRestProperties`). |
 | `spring.bpmn.rest.max-page-size` | `spring-bpmn-rest` | `100` | Largest page size; larger `size` parameters are reduced to it; not less than the default page size (`BpmnRestProperties`). |
+| `spring.bpmn.rest.security.authority.broadcast-signal` | `spring-bpmn-rest` | empty | Authority required for `POST /signals`; empty means any authenticated user (`BpmnRestProperties`). |
 | `spring.bpmn.rest.security.authority.complete-user-task` | `spring-bpmn-rest` | empty | Authority required for `POST /user-tasks/{id}/complete` and Camunda `POST /task/{id}/complete`; empty means any authenticated user (`BpmnRestProperties`). |
+| `spring.bpmn.rest.security.authority.deliver-message` | `spring-bpmn-rest` | empty | Authority required for `POST /messages`; empty means any authenticated user (`BpmnRestProperties`). |
 | `spring.bpmn.rest.security.authority.deploy` | `spring-bpmn-rest` | empty | Authority required for `POST /process-definitions` and Camunda `POST /deployment/create`; empty means any authenticated user (`BpmnRestProperties`). |
 | `spring.bpmn.rest.security.authority.read-definitions` | `spring-bpmn-rest` | empty | Authority required for `GET /process-definitions/**` and Camunda `GET /process-definition/**` and `GET /deployment/**`; empty means any authenticated user (`BpmnRestProperties`). |
 | `spring.bpmn.rest.security.authority.read-instances` | `spring-bpmn-rest` | empty | Authority required for `GET /process-instances/**` (with steps and variables), `GET /statistics` and `GET /user-tasks/**`, and Camunda `GET /process-instance/**` and `GET /task/**`; empty means any authenticated user (`BpmnRestProperties`). |
