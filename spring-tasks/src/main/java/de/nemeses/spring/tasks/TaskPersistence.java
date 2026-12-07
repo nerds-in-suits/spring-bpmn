@@ -59,6 +59,20 @@ public interface TaskPersistence {
     void persistWaiting(String beanName, String payload, String event);
 
     /**
+     * Like {@link #persistWaiting(String, String, String)}, with a key by which the task can be removed
+     * ({@link #remove(String, String)}).
+     * The default ignores the key, for backends that cannot remove tasks.
+     * @param beanName the TaskImplementation bean name to execute.
+     * @param payload optional additional payload (preferably as Json string).
+     * @param event the name of the event the task waits for.
+     * @param key the key of the task, <code>null</code> for none; several tasks may have the same key.
+     * @throws UnsupportedOperationException if the backend cannot hold a task back until an event is delivered.
+     */
+    default void persistWaiting(final String beanName, final String payload, final String event, final String key) {
+        this.persistWaiting(beanName, payload, event);
+    }
+
+    /**
      * Delivers an event: every stored task waiting for it that has no earliest execution yet gets the current date as
      * earliest execution and so becomes due.
      * Tasks that are already due or handed out are left untouched, so delivering an event twice does not execute a

@@ -5,6 +5,7 @@
  *   #/definitions                                                   process definitions with instance counts
  *   #/instances?definition=&state=&sort=&direction=&page=           process instances (paged by the API)
  *   #/instances/{id}?state=&type=&sort=&direction=                  one instance with its diagram and steps
+ *   #/user-tasks?definition=&sort=&direction=&page=                 open user tasks of all running instances (paged)
  *
  * The play button of a process definition asks for the variables in a dialog, starts an instance and shows it.
  * The instances page has the same button while it is filtered by an existing definition (see selectedDefinition).
@@ -20,7 +21,7 @@
  * which the browser keeps in its localStorage.
  * A document without diagram interchange (BPMN DI) is laid out by bpmn-auto-layout (import map of index.html).
  * The detail page of a running instance reloads its data every refreshInterval of config.json (see refreshInstance).
- * The footer shows the number of running processes and due tasks (see loadStatistics).
+ * The footer shows the number of running processes, due tasks and open user tasks (see loadStatistics).
  * A pending step whose execution failed is shown as failed, in red in the diagram, with its error in the steps table
  * (see stepState and markSteps).
  * A call activity step links to its child instance and is also shown as failed while the child has failed.
@@ -60,11 +61,12 @@ document.addEventListener('alpine:init', () => {
     error: null,
     definitions: [],
     instances: { items: [], page: 0, size: 0, total: 0 },
+    userTasks: { items: [], page: 0, size: 0, total: 0 },
     instance: null,
     steps: [],
     stepTypes: [],
     // the figures of the footer; null if not available
-    statistics: { runningInstances: null, dueTasks: null },
+    statistics: { runningInstances: null, dueTasks: null, openUserTasks: null },
     diagram: { shown: false, message: null },
     start: { definition: null, variables: '{}', error: null, busy: false },
     upload: { message: null, error: null, busy: false },
@@ -101,6 +103,9 @@ document.addEventListener('alpine:init', () => {
       if (parts[0] === 'instances') {
         return { page: 'instances', id: null, query };
       }
+      if (parts[0] === 'user-tasks') {
+        return { page: 'user-tasks', id: null, query };
+      }
       return { page: 'definitions', id: null, query };
     },
 
@@ -119,6 +124,8 @@ document.addEventListener('alpine:init', () => {
           this.definitions = await this.get(this.api + '/process-definitions');
         } else if (this.route.page === 'instances') {
           await this.loadInstances();
+        } else if (this.route.page === 'user-tasks') {
+          await this.loadUserTasks();
         } else {
           await this.loadInstance();
         }
@@ -138,7 +145,7 @@ document.addEventListener('alpine:init', () => {
       try {
         this.statistics = await this.get(this.api + '/statistics');
       } catch (e) {
-        this.statistics = { runningInstances: null, dueTasks: null };
+        this.statistics = { runningInstances: null, dueTasks: null, openUserTasks: null };
       }
     },
 
@@ -150,6 +157,20 @@ document.addEventListener('alpine:init', () => {
       ]);
       this.definitions = definitions;
       this.instances = instances;
+    },
+
+    /**
+     * Loads the definitions of the filter and one page of the open user tasks of all running instances, filtered and
+     * sorted by the API (sort startDate, definition or task).
+     */
+    async loadUserTasks() {
+      const [definitions, userTasks] = await Promise.all([
+        this.get(this.api + '/process-definitions'),
+        this.get(this.api + '/user-tasks' + this.search(this.route.query,
+          ['definition', 'sort', 'direction', 'page'])),
+      ]);
+      this.definitions = definitions;
+      this.userTasks = userTasks;
     },
 
     /**
@@ -776,8 +797,9 @@ document.addEventListener('alpine:init', () => {
       return '#/instances/' + encodeURIComponent(id);
     },
 
-    get lastPage() {
-      return Math.max(0, Math.ceil(this.instances.total / this.instances.size) - 1);
+    /** @return the 0-based index of the last page of result, a page of the API */
+    lastPage(result) {
+      return Math.max(0, Math.ceil(result.total / result.size) - 1);
     },
 
     formatDate(value) {

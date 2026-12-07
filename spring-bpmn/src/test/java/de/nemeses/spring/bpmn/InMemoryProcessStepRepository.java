@@ -2,14 +2,22 @@ package de.nemeses.spring.bpmn;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
+import de.nemeses.spring.bpmn.repository.DefinitionNodes;
 import de.nemeses.spring.bpmn.repository.NoSuchProcessInstanceException;
 import de.nemeses.spring.bpmn.repository.NoSuchProcessStepException;
+import de.nemeses.spring.bpmn.repository.ProcessInstance;
 import de.nemeses.spring.bpmn.repository.ProcessStep;
+import de.nemeses.spring.bpmn.repository.ProcessStepPage;
 import de.nemeses.spring.bpmn.repository.ProcessStepRepository;
+import de.nemeses.spring.bpmn.repository.ProcessStepSort;
 
 /**
  * Keeps created process steps in memory, in creation order.
@@ -57,6 +65,33 @@ public class InMemoryProcessStepRepository implements ProcessStepRepository {
         return this.created.stream()
                 .filter(step -> step.processInstanceId().equals(instanceId) && step.endDate() == null)
                 .count();
+    }
+
+    /**
+     * Matches the definition of the filter with {@code equals}, so the same object or an equal record.
+     */
+    @Override
+    public ProcessStepPage queryPending(final Collection<DefinitionNodes> nodes, final ProcessStepSort sort,
+            final boolean ascending, final int offset, final int limit) {
+        final Map<UUID, ProcessInstance> running = this.instances.created().stream()
+                .filter(instance -> instance.endDate() == null)
+                .collect(Collectors.toMap(ProcessInstance::id, Function.identity()));
+        final Comparator<ProcessStep> byStart = Comparator.comparing(ProcessStep::startDate)
+                .thenComparing(ProcessStep::id);
+        Comparator<ProcessStep> order = byStart;
+        if (sort == ProcessStepSort.PROCESS_DEFINITION) {
+            order = Comparator.<ProcessStep, String>comparing(
+                    step -> running.get(step.processInstanceId()).processDefinition().name()).thenComparing(byStart);
+        } else if (sort == ProcessStepSort.NODE_ID) {
+            order = Comparator.comparing(ProcessStep::nodeId).thenComparing(byStart);
+        }
+        final List<ProcessStep> matching = this.created.stream()
+                .filter(step -> step.endDate() == null && running.containsKey(step.processInstanceId()))
+                .filter(step -> nodes.stream().anyMatch(filter -> filter.nodeIds().contains(step.nodeId())
+                        && filter.definition().equals(running.get(step.processInstanceId()).processDefinition())))
+                .sorted(ascending ? order : order.reversed())
+                .toList();
+        return new ProcessStepPage(matching.stream().skip(offset).limit(limit).toList(), matching.size());
     }
 
     @Override

@@ -248,7 +248,9 @@ class BpmnUiTest {
                 .andExpect(MockMvcResultMatchers.content().string(
                         Matchers.containsString("x-text=\"statistics.runningInstances\"")))
                 .andExpect(MockMvcResultMatchers.content().string(
-                        Matchers.containsString("x-text=\"statistics.dueTasks\"")));
+                        Matchers.containsString("x-text=\"statistics.dueTasks\"")))
+                .andExpect(MockMvcResultMatchers.content().string(
+                        Matchers.containsString("<a href=\"#/user-tasks\" x-text=\"statistics.openUserTasks\">")));
         this.mvc.perform(MockMvcRequestBuilders.get("/bpmn-ui/app.js"))
                 .andExpect(MockMvcResultMatchers.status().isOk())
                 .andExpect(MockMvcResultMatchers.content().string(
@@ -256,7 +258,29 @@ class BpmnUiTest {
         this.mvc.perform(MockMvcRequestBuilders.get("/bpmn/statistics"))
                 .andExpect(MockMvcResultMatchers.status().isOk())
                 .andExpect(MockMvcResultMatchers.jsonPath("$.runningInstances").isNumber())
-                .andExpect(MockMvcResultMatchers.jsonPath("$.dueTasks").isNumber());
+                .andExpect(MockMvcResultMatchers.jsonPath("$.dueTasks").isNumber())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.openUserTasks").isNumber());
+    }
+
+    @Test
+    void testEntryPageListsOpenUserTasks() throws Exception {
+        this.mvc.perform(MockMvcRequestBuilders.get("/bpmn-ui/index.html"))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(MockMvcResultMatchers.content().string(Matchers.containsString("href=\"#/user-tasks\"")))
+                .andExpect(MockMvcResultMatchers.content().string(
+                        Matchers.containsString("x-show=\"route.page === 'user-tasks'\"")))
+                .andExpect(MockMvcResultMatchers.content().string(
+                        Matchers.containsString("x-for=\"task in userTasks.items\"")))
+                .andExpect(MockMvcResultMatchers.content().string(Matchers.containsString("@click=\"sortBy('task')\"")));
+        this.mvc.perform(MockMvcRequestBuilders.get("/bpmn-ui/app.js"))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(MockMvcResultMatchers.content().string(Matchers.containsString("async loadUserTasks()")))
+                .andExpect(MockMvcResultMatchers.content().string(
+                        Matchers.containsString("this.get(this.api + '/user-tasks'")));
+        this.mvc.perform(MockMvcRequestBuilders.get("/bpmn/user-tasks"))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.items").isArray())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.total").isNumber());
     }
 
     @Test

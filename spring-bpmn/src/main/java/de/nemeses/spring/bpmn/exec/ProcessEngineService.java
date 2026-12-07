@@ -1,5 +1,6 @@
 package de.nemeses.spring.bpmn.exec;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -19,6 +20,7 @@ import de.nemeses.spring.bpmn.model.bpmn20.Process;
 import de.nemeses.spring.bpmn.model.bpmn20.RootElement;
 import de.nemeses.spring.bpmn.model.bpmn20.StartEvent;
 import de.nemeses.spring.bpmn.model.bpmn20.UserTask;
+import de.nemeses.spring.bpmn.repository.DefinitionNodes;
 import de.nemeses.spring.bpmn.repository.NoSuchProcessDefinitionException;
 import de.nemeses.spring.bpmn.repository.NoSuchProcessInstanceException;
 import de.nemeses.spring.bpmn.repository.ProcessDefinition;
@@ -26,7 +28,10 @@ import de.nemeses.spring.bpmn.repository.ProcessDefinitionService;
 import de.nemeses.spring.bpmn.repository.ProcessInstance;
 import de.nemeses.spring.bpmn.repository.ProcessInstanceRepository;
 import de.nemeses.spring.bpmn.repository.ProcessStep;
+import de.nemeses.spring.bpmn.repository.ProcessStepPage;
 import de.nemeses.spring.bpmn.repository.ProcessStepRepository;
+import de.nemeses.spring.bpmn.repository.ProcessStepSort;
+import de.nemeses.spring.tasks.TaskService;
 import jakarta.xml.bind.JAXBElement;
 
 /**
@@ -39,16 +44,22 @@ import jakarta.xml.bind.JAXBElement;
  * definition, parse error, no matching process, no such start event) throw {@link ProcessEngineException} and roll
  * back.
  * <p>
- * An open user task is a pending step at a {@code userTask} node ({@link #openUserTasks}); it is identified by the id
- * of its step and completed with {@link #completeUserTask}.
+ * An open user task is a pending step at a {@code userTask} node of a running instance, listed per instance
+ * ({@link #openUserTasks(UUID)}) or across all instances, paged and sorted
+ * ({@link #openUserTasks(String, ProcessStepSort, boolean, int, int)}); it is identified by the id of its step and
+ * completed with {@link #completeUserTask}.
  * <p>
  * The variables of a running instance are changed from outside with {@link #updateVariables}.
+ * <p>
+ * A message is delivered with {@link #deliverMessage} and a signal broadcast with {@link #broadcastSignal}: every task
+ * waiting for its event ({@link EventNames}) becomes due, e.g. the one of each message or signal start event of the
+ * latest version of a definition, which then starts an instance from that start event. Events carry no data.
  * <p>
  * The {@link InvokerRegistry} is looked up when an instance is started and the {@link BpmnNodeExecutor} when a user
  * task is completed, because the invoker of {@code callActivity} depends on this service.
  */
 @Component
-@SuppressWarnings("PMD.CouplingBetweenObjects") // BPMN model, repositories, invokers, executor
+@SuppressWarnings({ "PMD.CouplingBetweenObjects", "PMD.ExcessiveImports" }) // BPMN model, repositories, invokers, executor, tasks
 public class ProcessEngineService {
 
     private final ProcessDefinitionService definitions;
@@ -57,16 +68,20 @@ public class ProcessEngineService {
     private final ProcessDefinitionModelCache models;
     private final ObjectProvider<InvokerRegistry> invokers;
     private final ObjectProvider<BpmnNodeExecutor> executor;
+    private final TaskService taskService;
 
+    @SuppressWarnings("PMD.ExcessiveParameterList") // injected by Spring only
     ProcessEngineService(final ProcessDefinitionService definitions, final ProcessInstanceRepository instances,
             final ProcessStepRepository steps, final ProcessDefinitionModelCache models,
-            final ObjectProvider<InvokerRegistry> invokers, final ObjectProvider<BpmnNodeExecutor> executor) {
+            final ObjectProvider<InvokerRegistry> invokers, final ObjectProvider<BpmnNodeExecutor> executor,
+            final TaskService taskService) {
         this.definitions = definitions;
         this.instances = instances;
         this.steps = steps;
         this.models = models;
         this.invokers = invokers;
         this.executor = executor;
+        this.taskService = taskService;
     }
 
     /**
@@ -166,6 +181,53 @@ public class ProcessEngineService {
     }
 
     /**
+     * Delivers a message: every task waiting for it becomes due, in the caller's transaction or a new one. A message
+     * nobody waits for is dropped.
+     * <p>
+     * Each message start event of the latest version of a process definition waits for its message, so the message
+     * starts an instance of each such definition, without variables. The instances start asynchronously, so the
+     * result does not count them.
+     *
+     * @param messageId the id of the {@code message} root element that the message event definitions refer to
+     * @return the number of waiting tasks made due, {@code 0} if nothing waits for the message
+     * @throws ProcessEngineException if the id is blank or the task backend cannot deliver events
+     */
+    @Transactional(rollbackFor = ProcessEngineException.class)
+    public int deliverMessage(final String messageId) throws ProcessEngineException {
+        return this.deliver(EventNames.message(messageId), messageId);
+    }
+
+    /**
+     * Broadcasts a signal: every task waiting for it becomes due, in the caller's transaction or a new one. A signal
+     * nobody waits for is dropped.
+     * <p>
+     * Each signal start event of the latest version of a process definition waits for its signal, so the signal
+     * starts an instance of each such definition, without variables. The instances start asynchronously, so the
+     * result does not count them.
+     *
+     * @param signalId the id of the {@code signal} root element that the signal event definitions refer to
+     * @return the number of waiting tasks made due, {@code 0} if nothing waits for the signal
+     * @throws ProcessEngineException if the id is blank or the task backend cannot deliver events
+     */
+    @Transactional(rollbackFor = ProcessEngineException.class)
+    public int broadcastSignal(final String signalId) throws ProcessEngineException {
+        return this.deliver(EventNames.signal(signalId), signalId);
+    }
+
+    private int deliver(final String event, final String id) throws ProcessEngineException {
+        if (id == null || id.isBlank()) {
+            throw new ProcessEngineException("Cannot deliver an event without id.");
+        }
+        try {
+            final int delivered = this.taskService.deliver(event);
+            LoggerFactory.getLogger(this.getClass()).info("Event {} made {} waiting tasks due", event, delivered);
+            return delivered;
+        } catch (final UnsupportedOperationException e) {
+            throw new ProcessEngineException("Cannot deliver event '" + event + "'.", e);
+        }
+    }
+
+    /**
      * Lists the open user tasks of a process instance: its pending steps at {@code userTask} nodes, including those
      * inside embedded sub-processes.
      *
@@ -190,6 +252,44 @@ public class ProcessEngineService {
             throw new ProcessEngineException("Cannot list the user tasks of process instance " + processInstanceId
                     + ".", e);
         }
+    }
+
+    /**
+     * Lists the open user tasks of all running process instances, one page at a time: their pending steps at
+     * {@code userTask} nodes, including those inside embedded sub-processes. The {@code userTask} nodes are read from
+     * the model of every deployed version of the definitions, so a node id counts only in the versions where it is a
+     * user task; the steps are then queried with {@link ProcessStepRepository#queryPending}. The
+     * {@link ProcessStepPage#total()} is the number of open user tasks.
+     *
+     * @param definitionName only the user tasks of instances of any version of the definition of that name;
+     *            {@code null} for all definitions
+     * @param sort the sort order; ties are ordered by start date, then by step id
+     * @param ascending {@code true} ascending, {@code false} descending
+     * @param offset the number of open user tasks to skip, not negative
+     * @param limit the maximum number of open user tasks to return, positive
+     * @return the page of pending user task steps and their total number
+     * @throws ProcessEngineException if the model of a deployed definition version cannot be read
+     */
+    @Transactional(readOnly = true, rollbackFor = ProcessEngineException.class)
+    public ProcessStepPage openUserTasks(final String definitionName, final ProcessStepSort sort,
+            final boolean ascending, final int offset, final int limit) throws ProcessEngineException {
+        final Collection<String> names = definitionName != null
+                ? List.of(definitionName)
+                : this.definitions.retrieveLatestAll().stream().map(ProcessDefinition::name).toList();
+        final Collection<DefinitionNodes> userTasks = new ArrayList<>();
+        for (final String name : names) {
+            for (final ProcessDefinition definition : this.definitions.retrieveAll(name)) {
+                final Set<String> nodeIds = ProcessNavigator.flowNodeIds(
+                        ProcessEngineService.process(this.models.document(definition), definition), UserTask.class);
+                if (!nodeIds.isEmpty()) {
+                    userTasks.add(new DefinitionNodes(definition, nodeIds));
+                }
+            }
+        }
+        if (userTasks.isEmpty()) {
+            return new ProcessStepPage(List.of(), 0);
+        }
+        return this.steps.queryPending(userTasks, sort, ascending, offset, limit);
     }
 
     /**

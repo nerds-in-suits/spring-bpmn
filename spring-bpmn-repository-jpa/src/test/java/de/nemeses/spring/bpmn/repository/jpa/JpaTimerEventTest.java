@@ -106,7 +106,7 @@ class JpaTimerEventTest {
                 + "<endEvent id=\"timeout\"/>"
                 + "<sequenceFlow id=\"f1\" sourceRef=\"s\" targetRef=\"call\"/>"
                 + "<sequenceFlow id=\"f2\" sourceRef=\"late\" targetRef=\"timeout\"/>");
-        Awaitility.await().atMost(Duration.ofSeconds(20))
+        Awaitility.await().atMost(Duration.ofSeconds(20)).ignoreExceptions()
                 .until(() -> this.step(instance, "call").errorDate() != null);
         final ProcessStep call = this.step(instance, "call");
         Assertions.assertNull(call.endDate());

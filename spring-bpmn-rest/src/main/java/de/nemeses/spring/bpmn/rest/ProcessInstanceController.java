@@ -81,7 +81,7 @@ class ProcessInstanceController {
             @RequestParam(required = false) final Integer size) {
         final State filter = State.parse(state);
         final ProcessInstanceSort order = ProcessInstanceController.instanceSort(sort);
-        final int pageSize = this.pageSize(page, size);
+        final int pageSize = Paging.pageSize(this.properties, page, size);
         final ProcessInstancePage result = this.instances.query(
                 definition,
                 filter == null ? null : filter == State.RUNNING,
@@ -140,19 +140,6 @@ class ProcessInstanceController {
                 .filter(step -> type == null || type.equals(step.type()))
                 .sorted(ascending ? order : order.reversed())
                 .toList();
-    }
-
-    private int pageSize(final int page, final Integer size) {
-        if (page < 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "page must not be negative: " + page);
-        }
-        if (size == null) {
-            return this.properties.defaultPageSize();
-        }
-        if (size < 1) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "size must be positive: " + size);
-        }
-        return Math.min(size, this.properties.maxPageSize());
     }
 
     private static ProcessInstanceSort instanceSort(final String sort) {

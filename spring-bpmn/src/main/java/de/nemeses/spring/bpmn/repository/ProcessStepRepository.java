@@ -86,6 +86,22 @@ public interface ProcessStepRepository {
     long countPending(UUID instanceId);
 
     /**
+     * Lists the pending steps of running instances at given flow nodes, across all instances, one page at a time,
+     * e.g. the open user tasks. A step matches if its instance was started from the definition version of one of the
+     * filters and its node id is one of the node ids of that filter. Steps with the same sort value are ordered by
+     * start date, then by id, so the pages are stable.
+     *
+     * @param nodes the definition versions and their node ids; empty matches no step
+     * @param sort the sort order
+     * @param ascending {@code true} ascending, {@code false} descending (also for the ties)
+     * @param offset the number of matching steps to skip, not negative
+     * @param limit the maximum number of steps to return, positive
+     * @return the page and the total number of matching steps
+     */
+    ProcessStepPage queryPending(Collection<DefinitionNodes> nodes, ProcessStepSort sort, boolean ascending,
+            int offset, int limit);
+
+    /**
      * Completes steps by setting their end date.
      *
      * @param ids the ids of the steps

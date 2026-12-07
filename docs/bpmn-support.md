@@ -16,7 +16,7 @@ Do not invent Camunda-like APIs to fill a gap.
 | ![businessRuleTask](notation/businessRuleTask.svg) | `businessRuleTask` | supported with `spring-bpmn-dmn` (`dmn.exec.BusinessRuleTaskInvoker`, `DecisionService`) |
 | ![callActivity](notation/callActivity.svg) | `callActivity` | supported (`CallActivityInvoker`) |
 | ![complexGateway](notation/complexGateway.svg) | `complexGateway` | not supported (#57) |
-| ![endEvent](notation/endEvent.svg) | `endEvent` | supported without event definition and with `terminateEventDefinition` (`EndEventInvoker`); message and signal (#200), error (#235), escalation and compensate (#237, #90) and cancel (#77) definitions are not supported |
+| ![endEvent](notation/endEvent.svg) | `endEvent` | supported without event definition and with `terminateEventDefinition`, `messageEventDefinition` and `signalEventDefinition` (`EndEventInvoker`); error (#235), escalation and compensate (#237, #90) and cancel (#77) definitions are not supported |
 | ![eventBasedGateway](notation/eventBasedGateway.svg) | `eventBasedGateway` | not supported (#57) |
 | ![exclusiveGateway](notation/exclusiveGateway.svg) | `exclusiveGateway` | supported (`ExclusiveGatewayInvoker`, `FlowSelector`) |
 | ![inclusiveGateway](notation/inclusiveGateway.svg) | `inclusiveGateway` | not supported (#57) |
@@ -30,7 +30,7 @@ Do not invent Camunda-like APIs to fill a gap.
 | ![sequenceFlow](notation/sequenceFlow.svg) | `sequenceFlow` | supported, with optional `conditionExpression` (see "Expressions") |
 | ![serviceTask](notation/serviceTask.svg) | `serviceTask` | supported (`ServiceTaskInvoker`) |
 | ![standardLoopCharacteristics](notation/standardLoopCharacteristics.svg) | `standardLoopCharacteristics` | supported on `task`, `serviceTask` and `scriptTask` (`ActivityLoop`) |
-| ![startEvent](notation/startEvent.svg) | `startEvent` | supported without event definition (`StartEventInvoker`, `ProcessEngineService`, `SubProcessInvoker`) and with `timerEventDefinition` (`TimerStartTask`); message and signal (#200) and conditional (#201) definitions are not supported |
+| ![startEvent](notation/startEvent.svg) | `startEvent` | supported without event definition (`StartEventInvoker`, `ProcessEngineService`, `SubProcessInvoker`), with `timerEventDefinition` (`TimerStartTask`) and with `messageEventDefinition` and `signalEventDefinition` (`EventStartTask`); conditional (#201) definitions are not supported |
 | ![subProcess](notation/subProcess.svg) | `subProcess` (embedded) | supported (`SubProcessInvoker`, `SubProcessScopes`) |
 | ![task](notation/task.svg) | `task` | supported (`TaskInvoker`) |
 | ![transaction](notation/transaction.svg) | `transaction` | not supported (#77) |
@@ -62,6 +62,7 @@ Do not invent Camunda-like APIs to fill a gap.
   Loop characteristics fail (#59).
 - `endEvent`: at the top level it ends the instance once no step of the instance is pending; inside a sub-process it only completes its step.
   With `terminateEventDefinition` it first completes all pending steps of the instance, or of the sub-process it is in.
+  With `messageEventDefinition` or `signalEventDefinition` it first delivers its message or broadcasts its signal (the id of the root element referred to by `messageRef` or `signalRef`) in the transaction of its step, then ends like an end event without event definition; without reference, or with a task backend that cannot deliver events, it fails the step.
   Other event definitions fail the step.
   If the instance was started by a call activity, its end resumes the waiting call step.
 - `exclusiveGateway`: takes the first non-default outgoing flow in document order without condition or with a true condition, else the `default` flow, and fails if there is none.
@@ -87,6 +88,8 @@ Do not invent Camunda-like APIs to fill a gap.
   A loop whose condition never becomes false and has no `loopMaximum` runs forever in its worker.
 - `startEvent`: every start event without event definition of the process (or of the entered sub-process) gets a step.
   A timer start event starts instances by itself at the ISO 8601 times of its `timeDate`, `timeDuration` or `timeCycle` (see `TimerSchedule`), scheduled when a new version of the definition is registered.
+  A message or signal start event starts an instance, without variables, of the latest version of its definition each time its message is delivered (`ProcessEngineService.deliverMessage`) or its signal broadcast (`ProcessEngineService.broadcastSignal`), identified by the id of the root element referred to by `messageRef` or `signalRef`.
+  Every definition waiting for the event starts an instance; an event nobody waits for is dropped, and events delivered while the start event has not waited again yet are lost for it.
   A start event with event definition in an embedded sub-process fails the step that takes the flow to the sub-process.
 - `subProcess` (embedded): its start events get steps whose `ProcessStep.parentStepId()` is the sub-process step, which stays pending until none of its child steps is pending, then is left in a task of its own and takes its outgoing flows like an activity.
   Nested sub-processes and parallel paths inside one work.
@@ -94,7 +97,7 @@ Do not invent Camunda-like APIs to fill a gap.
   Event sub-processes (`triggeredByEvent`, #90), a sub-process without start event and loop characteristics (#59) fail the step that takes the flow to the sub-process.
 - `task`: does nothing and takes its outgoing flows like any activity.
 - `userTask`: a wait state: reaching it only creates its pending step, the open user task, which gets no `bpmnNodeTask` and keeps the instance running.
-  `ProcessEngineService.openUserTasks` lists the open user tasks of an instance, including those inside embedded sub-processes.
+  `ProcessEngineService.openUserTasks` lists the open user tasks of an instance, or pages through those of all running instances, optionally of one definition, sorted by start date, definition or node id; both include those inside embedded sub-processes.
   `ProcessEngineService.completeUserTask(stepId, variables)` adds or replaces the given variables, completes the step and takes its outgoing flows like any activity.
   Completing an unknown or completed step, a step that is no user task or one of an ended instance fails with `ProcessEngineException`.
   Loop characteristics fail the step that takes the flow to the user task (#100).

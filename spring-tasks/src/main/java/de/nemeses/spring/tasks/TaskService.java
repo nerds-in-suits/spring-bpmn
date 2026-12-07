@@ -121,6 +121,24 @@ public class TaskService implements SmartLifecycle {
     }
 
     /**
+     * Stores a task that waits for an event with a key, by which it can be removed ({@link #remove(String, String)})
+     * if the {@link TaskPersistence} supports it; otherwise the key is ignored.
+     *
+     * @param beanName the bean name of the {@link TaskImplementation}
+     * @param payload the payload, serialized by that implementation
+     * @param event the name of the event the task waits for
+     * @param key the key of the task, <code>null</code> for none; several tasks may have the same key
+     * @throws IllegalArgumentException if the event name is blank, or if there is no bean of that name or it is no
+     *         {@link TaskImplementation}
+     * @throws UnsupportedOperationException if the {@link TaskPersistence} cannot hold a task back until an event
+     */
+    public void waitFor(final String beanName, final Object payload, final String event, final String key) {
+        TaskService.requireEvent(event);
+        final String serializedPayload = this.taskImplementation(beanName).serializePayloadObj(payload);
+        this.persistence.persistWaiting(beanName, serializedPayload, event, key);
+    }
+
+    /**
      * Delivers an event: every task waiting for it and not yet due becomes due now.
      * Delivering an event twice does not execute a task twice; tasks waiting for other events stay waiting.
      *

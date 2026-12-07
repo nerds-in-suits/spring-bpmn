@@ -1,5 +1,6 @@
 package de.nemeses.spring.bpmn.exec.event;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
 import java.util.List;
@@ -9,13 +10,17 @@ import org.springframework.stereotype.Component;
 
 import de.nemeses.spring.bpmn.exec.BpmnNodeExecutor;
 import de.nemeses.spring.bpmn.exec.EventDefinitions;
+import de.nemeses.spring.bpmn.exec.EventNames;
 import de.nemeses.spring.bpmn.exec.Invoker;
 import de.nemeses.spring.bpmn.exec.NodeExecution;
 import de.nemeses.spring.bpmn.exec.ProcessDefinitionModelCache;
 import de.nemeses.spring.bpmn.exec.ProcessEngineException;
+import de.nemeses.spring.bpmn.exec.ProcessEngineService;
 import de.nemeses.spring.bpmn.model.bpmn20.EndEvent;
 import de.nemeses.spring.bpmn.model.bpmn20.EventDefinition;
+import de.nemeses.spring.bpmn.model.bpmn20.MessageEventDefinition;
 import de.nemeses.spring.bpmn.model.bpmn20.SequenceFlow;
+import de.nemeses.spring.bpmn.model.bpmn20.SignalEventDefinition;
 import de.nemeses.spring.bpmn.model.bpmn20.TerminateEventDefinition;
 import de.nemeses.spring.bpmn.repository.NoSuchProcessInstanceException;
 import de.nemeses.spring.bpmn.repository.ProcessInstance;
@@ -25,7 +30,13 @@ import de.nemeses.spring.bpmn.repository.ProcessStepRepository;
 import de.nemeses.spring.tasks.TaskService;
 
 /**
- * Executes an {@code endEvent} without event definition or with a {@code terminateEventDefinition}.
+ * Executes an {@code endEvent} without event definition, with a {@code terminateEventDefinition}, a
+ * {@code messageEventDefinition} or a {@code signalEventDefinition}.
+ * <p>
+ * A message or signal end event first delivers its message ({@link ProcessEngineService#deliverMessage}) or broadcasts
+ * its signal ({@link ProcessEngineService#broadcastSignal}) in the transaction of its step, so a failing step delivers
+ * nothing, and then ends like an end event without event definition. Without {@code messageRef} or {@code signalRef},
+ * or with a task backend that cannot deliver events, it fails its step.
  * <p>
  * Without event definition it completes the step and, at the top level of the process,
  * ends the instance (sets its end date) if no other step of it is pending. If the ended instance was started by a
@@ -45,13 +56,16 @@ class EndEventInvoker implements Invoker<EndEvent> {
     private final ProcessStepRepository steps;
     private final ProcessDefinitionModelCache models;
     private final TaskService taskService;
+    private final ProcessEngineService engine;
 
     EndEventInvoker(final ProcessInstanceRepository instances, final ProcessStepRepository steps,
-            final ProcessDefinitionModelCache models, final TaskService taskService) {
+            final ProcessDefinitionModelCache models, final TaskService taskService,
+            final ProcessEngineService engine) {
         this.instances = instances;
         this.steps = steps;
         this.models = models;
         this.taskService = taskService;
+        this.engine = engine;
     }
 
     @Override
@@ -64,13 +78,28 @@ class EndEventInvoker implements Invoker<EndEvent> {
             throws ProcessEngineException {
         final Collection<EventDefinition> definitions = EventDefinitions.definitions(node,
                 this.models.document(execution.instance().processDefinition()));
+        final Collection<String> messages = new ArrayList<>();
+        final Collection<String> signals = new ArrayList<>();
+        boolean terminate = false;
         for (final EventDefinition definition : definitions) {
-            if (!(definition instanceof TerminateEventDefinition)) {
+            if (definition instanceof TerminateEventDefinition) {
+                terminate = true;
+            } else if (definition instanceof final MessageEventDefinition message) {
+                messages.add(EventNames.messageId(message));
+            } else if (definition instanceof final SignalEventDefinition signal) {
+                signals.add(EventNames.signalId(signal));
+            } else {
                 throw new ProcessEngineException("End event '" + node.getId() + "' has a "
                         + definition.getClass().getSimpleName() + ", which is not supported yet.");
             }
         }
-        if (definitions.isEmpty()) {
+        for (final String message : messages) {
+            this.engine.deliverMessage(message);
+        }
+        for (final String signal : signals) {
+            this.engine.broadcastSignal(signal);
+        }
+        if (!terminate) {
             execution.complete();
         } else {
             execution.complete(Interruption.inScope(this.steps.steps(execution.instance().id()),

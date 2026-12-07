@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -104,9 +105,56 @@ class UserTaskControllerTest {
                         .value("No process instance found with id '" + id + "'"));
     }
 
+    /**
+     * Two instances, each waiting in {@code approve} and {@code check}; other tests add open user tasks of other
+     * definitions to the same database, so the assertions filter by definition.
+     */
     @Test
-    void testListWithoutInstanceIsBadRequest() throws Exception {
+    void testListAcrossInstances() throws Exception {
+        final String name = this.processes.register("all", id -> TestProcesses.document(id,
+                "<startEvent id=\"start\"/><parallelGateway id=\"fork\"/>"
+                + "<userTask id=\"approve\" name=\"Approve order\"/><userTask id=\"check\" name=\"Check order\"/>"
+                + "<sequenceFlow id=\"f1\" sourceRef=\"start\" targetRef=\"fork\"/>"
+                + "<sequenceFlow id=\"f2\" sourceRef=\"fork\" targetRef=\"approve\"/>"
+                + "<sequenceFlow id=\"f3\" sourceRef=\"fork\" targetRef=\"check\"/>"));
+        for (int i = 0; i < 2; i++) {
+            this.processes.userTasks(this.engine.startProcess(name, Map.of()).id(), 2);
+        }
+
+        this.mvc.perform(MockMvcRequestBuilders.get(BASE).param("definition", name).param("sort", "task")
+                .param("direction", "desc").param("size", "3"))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.total").value(4))
+                .andExpect(MockMvcResultMatchers.jsonPath("$.page").value(0))
+                .andExpect(MockMvcResultMatchers.jsonPath("$.size").value(3))
+                .andExpect(MockMvcResultMatchers.jsonPath("$.items.length()").value(3))
+                .andExpect(MockMvcResultMatchers.jsonPath("$.items[0].nodeId").value("check"))
+                .andExpect(MockMvcResultMatchers.jsonPath("$.items[0].nodeName").value("Check order"))
+                .andExpect(MockMvcResultMatchers.jsonPath("$.items[0].processDefinition").value(name))
+                .andExpect(MockMvcResultMatchers.jsonPath("$.items[0].processDefinitionCreatedDate").isString())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.items[0].processInstanceId").isString())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.items[1].nodeId").value("check"))
+                .andExpect(MockMvcResultMatchers.jsonPath("$.items[2].nodeId").value("approve"));
+        this.mvc.perform(MockMvcRequestBuilders.get(BASE).param("definition", name).param("sort", "task")
+                .param("direction", "desc").param("size", "3").param("page", "1"))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.total").value(4))
+                .andExpect(MockMvcResultMatchers.jsonPath("$.items.length()").value(1))
+                .andExpect(MockMvcResultMatchers.jsonPath("$.items[0].nodeName").value("Approve order"));
+        this.mvc.perform(MockMvcRequestBuilders.get(BASE).param("definition", name).param("sort", "definition"))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.total").value(4));
+        this.mvc.perform(MockMvcRequestBuilders.get(BASE).param("definition", "missing-" + name))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.total").value(0));
         this.mvc.perform(MockMvcRequestBuilders.get(BASE))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.total").value(Matchers.greaterThanOrEqualTo(4)));
+    }
+
+    @Test
+    void testListWithUnknownSortIsBadRequest() throws Exception {
+        this.mvc.perform(MockMvcRequestBuilders.get(BASE).param("sort", "name"))
                 .andExpect(MockMvcResultMatchers.status().isBadRequest())
                 .andExpect(MockMvcResultMatchers.content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
     }
