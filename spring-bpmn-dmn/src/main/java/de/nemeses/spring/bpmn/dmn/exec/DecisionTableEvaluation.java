@@ -115,8 +115,7 @@ class DecisionTableEvaluation {
             final String text = entry.getText().strip();
             if (!text.isEmpty() && !"-".equals(text)) {
                 cellScope.put(CELL_INPUT, inputs.get(i));
-                if (!this.evaluation.test("input entry of " + this.description, entry.getExpressionLanguage(), text,
-                        cellScope, CELL_INPUT)) {
+                if (!this.evaluation.test("input entry of " + this.description, entry, cellScope)) {
                     return false;
                 }
             }
@@ -167,8 +166,8 @@ class DecisionTableEvaluation {
         final List<List<?>> outputValues = new ArrayList<>();
         for (final OutputClause clause : this.table.getOutput()) {
             final UnaryTests values = clause.getOutputValues();
-            outputValues.add(values == null ? null : this.evaluation.values("output values of " + this.description,
-                    values.getExpressionLanguage(), values.getText(), this.scope));
+            outputValues.add(values == null ? null
+                    : this.evaluation.values("output values of " + this.description, values, this.scope));
         }
         if (outputValues.stream().allMatch(Objects::isNull)) {
             throw this.failure("has hit policy " + this.table.getHitPolicy().value() + ", but no outputValues");
@@ -191,16 +190,28 @@ class DecisionTableEvaluation {
     }
 
     /**
-     * @return the index of the first value that equals the output in FEEL, so that numbers match regardless of their
+     * @return the index of the first value that equals the output, where numbers match by value regardless of their
      *         type and scale; {@code -1} if none does
      */
-    private static int indexOf(final List<?> values, final Object output) throws ProcessEngineException {
+    private static int indexOf(final List<?> values, final Object output) {
         for (int i = 0; i < values.size(); i++) {
-            if (FeelComparison.equal(values.get(i), output)) {
+            if (DecisionTableEvaluation.equal(values.get(i), output)) {
                 return i;
             }
         }
         return -1;
+    }
+
+    private static boolean equal(final Object left, final Object right) {
+        if (left instanceof final Number first && right instanceof final Number second) {
+            try {
+                return new BigDecimal(first.toString()).compareTo(new BigDecimal(second.toString())) == 0;
+            } catch (final NumberFormatException e) {
+                // NaN or infinity
+                return first.equals(second);
+            }
+        }
+        return Objects.equals(left, right);
     }
 
     private Object aggregate(final List<List<Object>> hits) throws ProcessEngineException {

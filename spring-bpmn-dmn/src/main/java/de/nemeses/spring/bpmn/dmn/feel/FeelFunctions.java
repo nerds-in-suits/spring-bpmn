@@ -1,4 +1,4 @@
-package de.nemeses.spring.bpmn.dmn.exec;
+package de.nemeses.spring.bpmn.dmn.feel;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -22,8 +22,9 @@ import de.nemeses.spring.bpmn.exec.ProcessEngineException;
 /**
  * The functions that the SpEL of {@link FeelConverter} calls for what SpEL cannot express itself with FEEL semantics.
  * <p>
- * Each public method is passed to the evaluation as SpEL function {@code #feel$<name>} ({@link #FUNCTIONS}), which the
- * restricted context of the {@link de.nemeses.spring.bpmn.exec.ConditionEvaluator} allows. Numbers are exact decimals
+ * Each public method is passed to the evaluation of converted expressions as SpEL function {@code #feel$<name>}
+ * ({@link #FUNCTIONS}, see {@link FeelDmnPreProcessor#functions()}), which the restricted context of the
+ * {@link de.nemeses.spring.bpmn.exec.ConditionEvaluator} allows. Numbers are exact decimals
  * ({@link FeelArithmetic}), comparisons follow {@link FeelComparison}, dates, times and durations {@link FeelTemporals}.
  * A string that cannot be parsed as the date, time or duration it meets fails with a {@link ProcessEngineException}
  * naming the string.
@@ -40,6 +41,21 @@ final class FeelFunctions {
 
     private FeelFunctions() {
         // static methods only
+    }
+
+    /**
+     * Reads a name, so that a name that is not in scope fails instead of reading {@code null}.
+     *
+     * @param scope the variables of the evaluation, the root object of the SpEL
+     * @param name the name
+     * @return the value of the name, may be {@code null}
+     * @throws ProcessEngineException if the name is not in scope
+     */
+    public static Object variable(final Map<?, ?> scope, final String name) throws ProcessEngineException {
+        if (!scope.containsKey(name)) {
+            throw new ProcessEngineException("The name '" + name + "' is unknown.");
+        }
+        return scope.get(name);
     }
 
     /**

@@ -1,9 +1,10 @@
-package de.nemeses.spring.bpmn.dmn.exec;
+package de.nemeses.spring.bpmn.dmn.feel;
 
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 import java.util.StringJoiner;
 
 import de.nemeses.spring.bpmn.exec.ProcessEngineException;
@@ -18,6 +19,10 @@ abstract class FeelPrimaryConverter {
     static final String CLOSE = ")";
     static final String COMMA = ",";
     static final String OPEN = "(";
+
+    /** The keywords that may follow a name, which therefore end an undeclared one. */
+    private static final Collection<String> FOLLOWING_KEYWORDS = Set.of("and", "or", "between", "in", "instance",
+            "then", "else", "return", "satisfies");
 
     private final FeelScanner tokens;
     private final List<String> names;
@@ -91,7 +96,7 @@ abstract class FeelPrimaryConverter {
             return function;
         }
         final String name = this.tokens.name(this.names);
-        return name == null ? this.unknown() : FeelPrimaryConverter.name(name);
+        return name == null ? this.undeclared() : FeelPrimaryConverter.name(name);
     }
 
     private String literal() throws ProcessEngineException {
@@ -172,28 +177,40 @@ abstract class FeelPrimaryConverter {
         return arguments;
     }
 
-    private String unknown() throws ProcessEngineException {
+    /**
+     * Reads a name that is not declared: one word is read as a name, which fails at evaluation if it is not in scope;
+     * several words are a call of an unsupported function or an undeclared name with spaces.
+     */
+    private String undeclared() throws ProcessEngineException {
         if (this.tokens.peek("{")) {
             throw FeelPrimaryConverter.unsupported("contexts");
         }
-        final StringJoiner words = new StringJoiner(" ");
-        for (String word = this.tokens.word(); word != null; word = this.tokens.word()) {
+        final List<String> words = new ArrayList<>();
+        int end = this.tokens.mark();
+        for (String word = this.tokens.word(); word != null && !FOLLOWING_KEYWORDS.contains(word);
+                word = this.tokens.word()) {
             words.add(word);
+            end = this.tokens.mark();
         }
-        if (words.length() == 0) {
+        this.tokens.reset(end);
+        if (words.isEmpty()) {
             throw this.tokens.unexpected("a value");
         }
         if (this.tokens.peek(OPEN)) {
-            throw FeelPrimaryConverter.unsupported("the function '" + words + "'");
+            throw FeelPrimaryConverter.unsupported("the function '" + String.join(" ", words) + "'");
         }
-        throw new ProcessEngineException("The name '" + words + "' is unknown.");
+        if (words.size() > 1) {
+            throw new ProcessEngineException("The name '" + String.join(" ", words) + "' is not declared; a name with"
+                    + " spaces must be the name of an inputData or decision of the document.");
+        }
+        return FeelPrimaryConverter.name(words.getFirst());
     }
 
     /**
-     * @return the SpEL that reads a name in scope
+     * @return the SpEL that reads a name in scope and fails if it is not
      */
     static String name(final String name) {
-        return "#root[" + FeelPrimaryConverter.quote(name) + "]";
+        return FeelPrimaryConverter.call("variable", "#root", FeelPrimaryConverter.quote(name));
     }
 
     /**

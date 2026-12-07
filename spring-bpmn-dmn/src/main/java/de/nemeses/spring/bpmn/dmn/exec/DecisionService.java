@@ -18,20 +18,20 @@ import de.nemeses.spring.bpmn.exec.ProcessEngineException;
  * Supported are decision tables, literal expressions and required decisions of the same document; anything else fails,
  * except types ({@code typeRef}, {@code itemDefinition}), which are ignored.
  * Expressions are FEEL, the default of DMN, if neither the expression nor the document selects another language (also
- * with the FEEL URI of DMN 1.1 to 1.6 or {@code feel}). FEEL is converted to SpEL when the decision is evaluated; what
- * FEEL is supported is described at {@code FeelConverter}, anything else fails. Numbers in FEEL are exact decimals
- * ({@link java.math.BigDecimal}, {@code 1 / 2} is {@code 0.5}), dates, times and durations are {@code java.time} values,
- * and a string that meets one of them, e.g. a date read from a process variable, is parsed as its type
- * ({@code FeelTemporals}).
+ * with the FEEL URI of DMN 1.1 to 1.6 or {@code feel}). {@link de.nemeses.spring.bpmn.dmn.feel.FeelDmnPreProcessor}
+ * converts FEEL to SpEL when the document is parsed, so invalid or unsupported FEEL already fails on registration;
+ * error messages of the evaluation name the FEEL text. Numbers in FEEL are exact decimals ({@link java.math.BigDecimal},
+ * {@code 1 / 2} is {@code 0.5}), dates, times and durations are {@code java.time} values, and a string that meets one of
+ * them, e.g. a date read from a process variable, is parsed as its type.
  * <p>
  * Alternatively, {@code expressionLanguage="https://nemeses.de/spring-bpmn/spel"} selects SpEL with the restrictions of
  * {@link ConditionEvaluator}; any other language fails.
  * <p>
  * The expressions of a decision see the given variables and the results of the decisions it requires directly, each
  * under the name of its {@code variable}, else of the decision. In SpEL, a name that is no identifier is read as
- * {@code ['Risk category']}; in FEEL, names may contain spaces. An {@code inputData} of the document whose name (of its
- * {@code variable}, else its own) is not among the variables is {@code null}, because process variables cannot be
- * {@code null}; any other unknown name fails.
+ * {@code ['Risk category']}; in FEEL, a name with spaces must be declared as an {@code inputData} or decision of the
+ * document. An {@code inputData} of the document whose name (of its {@code variable}, else its own) is not among the
+ * variables is {@code null}, because process variables cannot be {@code null}; any other unknown name fails.
  * <p>
  * The output of a decision table rule is its value if the table has one output, else a map of the output names to their
  * values:
@@ -44,7 +44,7 @@ import de.nemeses.spring.bpmn.exec.ProcessEngineException;
  * <li>{@code COLLECT} with an aggregation returns one value: {@code SUM} a {@link java.math.BigDecimal}, {@code COUNT}
  * an {@link Integer}, {@code MIN} and {@code MAX} one of the outputs.</li>
  * <li>{@code PRIORITY} and {@code OUTPUT ORDER} need {@code outputValues}: comma-separated expressions, highest
- * priority first, e.g. {@code "HIGH", "LOW"}; an output is found among them by FEEL equality, so numbers match
+ * priority first, e.g. {@code "HIGH", "LOW"}; an output is found among them by equality, where numbers match
  * regardless of their type and scale.</li>
  * <li>If no rule matches, the result is the default output, else {@code null}, with every hit policy.</li>
  * </ul>

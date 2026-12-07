@@ -1,6 +1,8 @@
-package de.nemeses.spring.bpmn.dmn.exec;
+package de.nemeses.spring.bpmn.dmn.feel;
 
+import java.io.ByteArrayInputStream;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -25,7 +27,10 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 
 import de.nemeses.spring.bpmn.dmn.DmnAutoConfiguration;
+import de.nemeses.spring.bpmn.dmn.DmnParseException;
+import de.nemeses.spring.bpmn.dmn.DmnParser;
 import de.nemeses.spring.bpmn.dmn.InMemoryDecisionDefinitionService;
+import de.nemeses.spring.bpmn.dmn.exec.DecisionService;
 import de.nemeses.spring.bpmn.dmn.repository.DecisionDefinition;
 import de.nemeses.spring.bpmn.dmn.repository.DecisionDefinitionService;
 import de.nemeses.spring.bpmn.exec.ConditionEvaluator;
@@ -47,6 +52,9 @@ class FeelDecisionTest {
     @Autowired
     private DecisionService service;
 
+    @Autowired
+    private DmnParser parser;
+
     private Object evaluate(final String namespace, final String content, final Map<String, Object> variables)
             throws ProcessEngineException {
         this.definitions.register(new Definition("D", null, "<definitions xmlns=\"" + namespace
@@ -54,9 +62,13 @@ class FeelDecisionTest {
         return this.service.evaluate("D", variables);
     }
 
+    private static String decision(final String expression) {
+        return "<decision id=\"D\" name=\"D\"><literalExpression><text><![CDATA[" + expression
+                + "]]></text></literalExpression></decision>";
+    }
+
     private Object feel(final String expression, final Map<String, Object> variables) throws ProcessEngineException {
-        return this.evaluate(DMN_16, "<decision id=\"D\" name=\"D\"><literalExpression><text><![CDATA[" + expression
-                + "]]></text></literalExpression></decision>", variables);
+        return this.evaluate(DMN_16, FeelDecisionTest.decision(expression), variables);
     }
 
     private Object feel(final String expression) throws ProcessEngineException {
@@ -80,6 +92,18 @@ class FeelDecisionTest {
         return e;
     }
 
+    /**
+     * Asserts that a document with the expression cannot be parsed, and therefore not be registered.
+     */
+    private DmnParseException parseFails(final String content, final String expression) {
+        final String xml = "<definitions xmlns=\"" + DMN_16 + "\" id=\"d\" name=\"n\" namespace=\"urn:own\">" + content
+                + "</definitions>";
+        final DmnParseException e = Assertions.assertThrows(DmnParseException.class,
+                () -> this.parser.parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8))));
+        Assertions.assertTrue(e.getMessage().contains("'" + expression + "'"), e.getMessage());
+        return e;
+    }
+
     private static void assertNumber(final String expected, final Object actual) {
         Assertions.assertInstanceOf(BigDecimal.class, actual);
         Assertions.assertEquals(0, new BigDecimal(expected).compareTo((BigDecimal) actual), actual.toString());
@@ -90,8 +114,27 @@ class FeelDecisionTest {
         "amount * 2 | 6", "ratio + 1 | 2.5", "big / 3 | 3", "count - 1 | 9", "customer.age + 1 | 43",
         "Risk category * 2 | 4", "if amount > 2 then 1 else 0 | 1", "if null then 1 else 0 | 0" })
     void calculatesExactDecimals(final String expression, final String expected) throws ProcessEngineException {
-        FeelDecisionTest.assertNumber(expected, this.feel(expression, Map.of("amount", 3, "ratio", 1.5, "big",
-                new BigDecimal("9.0"), "count", 10L, "customer", Map.of("age", 42), "Risk category", 2)));
+        FeelDecisionTest.assertNumber(expected, this.evaluate(DMN_16, "<inputData id=\"r\" name=\"Risk category\"/>"
+                + FeelDecisionTest.decision(expression), Map.of("amount", 3, "ratio", 1.5, "big",
+                        new BigDecimal("9.0"), "count", 10L, "customer", Map.of("age", 42), "Risk category", 2)));
+    }
+
+    @Test
+    void readsDeclaredNamesWithSpaces() throws ProcessEngineException {
+        final String document = "<inputData id=\"i\" name=\"Annual income\"><variable name=\"Annual income\"/>"
+                + "</inputData><decision id=\"b\" name=\"Base rate\"><literalExpression><text>2</text>"
+                + "</literalExpression></decision><decision id=\"D\" name=\"D\"><informationRequirement>"
+                + "<requiredDecision href=\"#b\"/></informationRequirement><literalExpression>"
+                + "<text>Annual income * Base rate</text></literalExpression></decision>";
+        FeelDecisionTest.assertNumber("200", this.evaluate(DMN_16, document, Map.of("Annual income", 100)));
+    }
+
+    @Test
+    void rejectsUndeclaredNamesWithSpaces() {
+        final DmnParseException e = this.parseFails(FeelDecisionTest.decision("Risk category * 2"),
+                "Risk category * 2");
+        Assertions.assertTrue(e.getMessage().contains("'Risk category' is not declared"), e.getMessage());
+        Assertions.assertTrue(e.getMessage().contains("expression of decision 'D'"), e.getMessage());
     }
 
     @ParameterizedTest
@@ -209,14 +252,24 @@ class FeelDecisionTest {
         "every x in [1] satisfies x > 0", "{a: 1}", "[1, 2][item > 1]", "1 instance of number",
         "function(x) x + 1" })
     void rejectsUnsupportedFeel(final String expression) {
-        final ProcessEngineException e = this.fails(expression, Map.of());
+        final DmnParseException e = this.parseFails(FeelDecisionTest.decision(expression), expression);
         Assertions.assertTrue(e.getMessage().contains("not supported"), e.getMessage());
     }
 
     @ParameterizedTest
     @ValueSource(strings = { "1 +", "(1", "\"open", "date(\"2026-01-01\", 1)" })
     void rejectsInvalidFeel(final String expression) {
-        this.fails(expression, Map.of());
+        this.parseFails(FeelDecisionTest.decision(expression), expression);
+    }
+
+    @Test
+    void rejectsUnsupportedFeelInInputEntries() {
+        final DmnParseException e = this.parseFails("<decision id=\"D\" name=\"D\"><decisionTable><input>"
+                + "<inputExpression><text>x</text></inputExpression></input><output/><rule><inputEntry>"
+                + "<text>&lt; now()</text></inputEntry><outputEntry><text>1</text></outputEntry></rule>"
+                + "</decisionTable></decision>", "< now()");
+        Assertions.assertTrue(e.getMessage().contains("input entry of decision 'D'"), e.getMessage());
+        Assertions.assertTrue(e.getMessage().contains("FEEL the function 'now' is not supported"), e.getMessage());
     }
 
     @ParameterizedTest

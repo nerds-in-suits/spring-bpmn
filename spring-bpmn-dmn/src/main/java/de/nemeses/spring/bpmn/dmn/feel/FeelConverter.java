@@ -1,4 +1,4 @@
-package de.nemeses.spring.bpmn.dmn.exec;
+package de.nemeses.spring.bpmn.dmn.feel;
 
 import java.util.Collection;
 import java.util.StringJoiner;
@@ -10,8 +10,8 @@ import de.nemeses.spring.bpmn.exec.ProcessEngineException;
  * evaluate, with the functions of {@link FeelFunctions} as SpEL variables; the expressions are converted by
  * {@link FeelExpressionConverter} and {@link FeelPrimaryConverter}.
  * <p>
- * Supported are number, string and boolean literals, {@code null}, lists ({@code [1, 2]}), names, also with spaces
- * ({@code Risk category}), paths ({@code customer.age}, also the properties of dates, times and durations such as
+ * Supported are number, string and boolean literals, {@code null}, lists ({@code [1, 2]}), names, also declared ones
+ * with spaces ({@code Risk category}), paths ({@code customer.age}, also the properties of dates, times and durations such as
  * {@code birthday.year}), arithmetic ({@code + - * / **}), comparisons ({@code = != < <= > >=}), {@code and},
  * {@code or}, {@code not(...)}, {@code between}, {@code in}, {@code if ... then ... else}, the literals
  * {@code date("...")}, {@code date(year, month, day)}, {@code time("...")}, {@code date and time("...")},
@@ -25,7 +25,8 @@ import de.nemeses.spring.bpmn.exec.ProcessEngineException;
  * <p>
  * Everything else fails with a {@link ProcessEngineException} that names the unsupported part: the function library
  * (e.g. {@code substring}, {@code now()}), {@code for}, {@code some}, {@code every}, filters, contexts,
- * {@code instance of} and function definitions. A name that is not in scope fails as unknown.
+ * {@code instance of} and function definitions. A name of one word that is not declared is read as it is and fails
+ * at evaluation if it is not in scope; an undeclared name of several words fails.
  */
 final class FeelConverter extends FeelExpressionConverter {
 
@@ -35,9 +36,9 @@ final class FeelConverter extends FeelExpressionConverter {
 
     /**
      * @param text a FEEL expression
-     * @param names the names in scope
+     * @param names the declared names, which may contain spaces
      * @return the SpEL expression
-     * @throws ProcessEngineException if the expression is invalid, unsupported or reads an unknown name
+     * @throws ProcessEngineException if the expression is invalid, unsupported or reads an undeclared name with spaces
      */
     static String expression(final String text, final Collection<String> names) throws ProcessEngineException {
         final FeelConverter converter = new FeelConverter(text, names, null);
@@ -48,10 +49,10 @@ final class FeelConverter extends FeelExpressionConverter {
 
     /**
      * @param text FEEL unary tests, e.g. an input entry
-     * @param names the names in scope
-     * @param input the name of the tested value in scope
+     * @param names the declared names, which may contain spaces
+     * @param input the name of the tested value
      * @return the boolean SpEL expression
-     * @throws ProcessEngineException if the tests are invalid, unsupported or read an unknown name
+     * @throws ProcessEngineException if the tests are invalid, unsupported or read an undeclared name with spaces
      */
     static String unaryTests(final String text, final Collection<String> names, final String input)
             throws ProcessEngineException {
@@ -71,9 +72,9 @@ final class FeelConverter extends FeelExpressionConverter {
 
     /**
      * @param text comma-separated FEEL expressions, e.g. the {@code outputValues} of a decision table
-     * @param names the names in scope
+     * @param names the declared names, which may contain spaces
      * @return the SpEL expression of the list of their values
-     * @throws ProcessEngineException if an expression is invalid, unsupported or reads an unknown name
+     * @throws ProcessEngineException if an expression is invalid, unsupported or reads an undeclared name with spaces
      */
     static String list(final String text, final Collection<String> names) throws ProcessEngineException {
         return new FeelConverter(text, names, null).list(null);
