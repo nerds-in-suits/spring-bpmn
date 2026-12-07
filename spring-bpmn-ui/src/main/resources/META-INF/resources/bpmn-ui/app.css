@@ -260,7 +260,8 @@ pre {
   font-size: 12px;
 }
 
-.start {
+.start,
+.complete {
   padding: 0 6px;
   border: 1px solid #ccc;
   border-radius: 4px;
