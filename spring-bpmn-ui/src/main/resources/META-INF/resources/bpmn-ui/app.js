@@ -7,7 +7,8 @@
  *   #/instances/{id}?state=&type=&sort=&direction=                  one instance with its diagram and steps
  *   #/user-tasks?definition=&sort=&direction=&page=                 open user tasks of all running instances (paged)
  *
- * The play button of a process definition asks for the variables in a dialog, starts an instance and shows it.
+ * The play button of a process definition asks for the variables in a dialog, one row each (added with the plus,
+ * removed with the bin, values as in the variables table of an instance), starts an instance and shows it.
  * The instances page has the same button while it is filtered by an existing definition (see selectedDefinition).
  * The variables of a running instance are edited in a table and saved with one PATCH (see saveVariables).
  * The Upload button (only if config.json says deploymentEnabled) deploys the BPMN file chosen in the file picker.
@@ -68,7 +69,8 @@ document.addEventListener('alpine:init', () => {
     // the figures of the footer; null if not available
     statistics: { runningInstances: null, dueTasks: null, openUserTasks: null },
     diagram: { shown: false, message: null },
-    start: { definition: null, variables: '{}', error: null, busy: false },
+    // the start dialog: rows of { key, name, value (JSON text) } of the variables of the new instance
+    start: { definition: null, rows: [], error: null, busy: false },
     upload: { message: null, error: null, busy: false },
     // the variables table of the instance: rows of { key, name, value (JSON text), original name or null if new },
     // and the original names of the removed rows
@@ -591,26 +593,34 @@ document.addEventListener('alpine:init', () => {
 
     /** Opens the dialog that asks for the variables to start an instance of the process definition. */
     openStart(definition) {
-      this.start = { definition, variables: '{}', error: null, busy: false };
+      this.start = { definition, rows: [], error: null, busy: false };
       this.$refs.startDialog.showModal();
     },
 
+    /** Adds an empty row to the variables of the start dialog. */
+    addStartVariable() {
+      this.start.rows.push({ key: ++rowKey, name: '', value: '' });
+    },
+
     /**
-     * Starts an instance with the variables of the dialog, which must be a JSON object, and shows it;
-     * keeps the dialog open with the error if the variables are invalid or the API rejects the start.
+     * Starts an instance with the variables of the rows of the dialog (values parsed by parseValue) and shows it;
+     * keeps the dialog open with the error if a name is empty or repeated, or the API rejects the start.
      */
     async confirmStart() {
-      let variables;
-      try {
-        variables = JSON.parse(this.start.variables.trim() || '{}');
-      } catch (e) {
-        this.start.error = 'Variables are not valid JSON: ' + e.message;
+      const names = this.start.rows.map((row) => row.name.trim());
+      if (names.includes('')) {
+        this.start.error = 'Every variable needs a name.';
         return;
       }
-      if (variables === null || typeof variables !== 'object' || Array.isArray(variables)) {
-        this.start.error = 'Variables must be a JSON object, e.g. {"amount": 500}.';
+      const repeated = names.find((name, index) => names.indexOf(name) !== index);
+      if (repeated !== undefined) {
+        this.start.error = 'The variable ' + repeated + ' is listed twice.';
         return;
       }
+      const variables = {};
+      this.start.rows.forEach((row, index) => {
+        variables[names[index]] = this.parseValue(row.value);
+      });
       this.start.error = null;
       this.start.busy = true;
       try {
