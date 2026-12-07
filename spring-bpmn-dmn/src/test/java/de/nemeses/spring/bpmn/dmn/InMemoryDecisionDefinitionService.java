@@ -1,6 +1,7 @@
 package de.nemeses.spring.bpmn.dmn;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,12 +27,12 @@ public class InMemoryDecisionDefinitionService implements DecisionDefinitionServ
 
     @Override
     public DecisionDefinition retrieveLatest(final String name) throws NoSuchDecisionDefinitionException {
-        return this.retrieveAll(name).stream().findFirst()
+        return this.byName.getOrDefault(name, List.of()).stream().findFirst()
                 .orElseThrow(() -> new NoSuchDecisionDefinitionException(name));
     }
 
     @Override
     public List<DecisionDefinition> retrieveAll(final String name) {
-        return List.copyOf(this.byName.getOrDefault(name, List.of()));
+        return Collections.unmodifiableList(this.byName.getOrDefault(name, List.of()));
     }
 }
