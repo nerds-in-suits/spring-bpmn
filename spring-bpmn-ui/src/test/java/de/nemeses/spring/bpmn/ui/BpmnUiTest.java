@@ -284,6 +284,35 @@ class BpmnUiTest {
     }
 
     @Test
+    void testEntryPageCanCompleteUserTask() throws Exception {
+        this.mvc.perform(MockMvcRequestBuilders.get("/bpmn-ui/index.html"))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(MockMvcResultMatchers.content().string(
+                        Matchers.containsString("<dialog id=\"complete-dialog\"")))
+                .andExpect(MockMvcResultMatchers.content().string(
+                        Matchers.containsString("@submit.prevent=\"confirmComplete()\"")))
+                .andExpect(MockMvcResultMatchers.content().string(
+                        Matchers.containsString("@click=\"addDialogVariable(complete)\"")))
+                .andExpect(MockMvcResultMatchers.content().string(
+                        Matchers.containsString("@click=\"openComplete(task.id, task.nodeName || task.nodeId)\"")))
+                .andExpect(MockMvcResultMatchers.content().string(
+                        Matchers.containsString("x-if=\"step.type === 'userTask' && step.state === 'running'\"")))
+                .andExpect(MockMvcResultMatchers.content().string(
+                        Matchers.containsString("@click=\"openComplete(step.id, step.nodeName || step.nodeId)\"")));
+        this.mvc.perform(MockMvcRequestBuilders.get("/bpmn-ui/app.js"))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(MockMvcResultMatchers.content().string(Matchers.containsString("async confirmComplete()")))
+                .andExpect(MockMvcResultMatchers.content().string(Matchers.containsString(
+                        "this.post(this.api + '/user-tasks/' + encodeURIComponent(this.complete.task) + '/complete'")))
+                .andExpect(MockMvcResultMatchers.content().string(
+                        Matchers.containsString("const variables = this.dialogVariables(this.complete);")))
+                .andExpect(MockMvcResultMatchers.content().string(
+                        Matchers.containsString("const variables = this.dialogVariables(this.start);")))
+                .andExpect(MockMvcResultMatchers.content().string(
+                        Matchers.containsString("response.status === 204 ? null : response.json()")));
+    }
+
+    @Test
     void testEntryPageMapsAutoLayoutModules() throws Exception {
         this.mvc.perform(MockMvcRequestBuilders.get("/bpmn-ui/index.html"))
                 .andExpect(MockMvcResultMatchers.status().isOk())

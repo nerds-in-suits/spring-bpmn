@@ -73,7 +73,7 @@
             <tr>
               <td colspan="2"></td>
               <td class="action">
-                <button type="button" class="icon add" @click="addStartVariable()" title="Add a variable"
+                <button type="button" class="icon add" @click="addDialogVariable(start)" title="Add a variable"
                   aria-label="Add a variable">+</button>
               </td>
             </tr>
@@ -83,6 +83,46 @@
         <p class="buttons">
           <button type="button" @click="$refs.startDialog.close()">Cancel</button>
           <button type="submit" :disabled="start.busy">Confirm</button>
+        </p>
+      </form>
+    </dialog>
+
+    <!-- complete a user task, from the user task and the instance page; the same variables table as the start dialog -->
+    <dialog id="complete-dialog" x-ref="completeDialog" aria-labelledby="complete-title" @close="complete.task = null">
+      <form class="variables" @submit.prevent="confirmComplete()">
+        <h2 id="complete-title">Complete <span x-text="complete.name"></span></h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Name</th><th>Value</th>
+              <th class="action"><span class="visually-hidden">Remove</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <template x-for="(row, index) in complete.rows" :key="row.key">
+              <tr>
+                <td><input type="text" x-model="row.name" aria-label="Name" spellcheck="false"></td>
+                <td><input type="text" x-model="row.value" aria-label="Value" spellcheck="false"></td>
+                <td class="action">
+                  <button type="button" class="icon remove" @click="complete.rows.splice(index, 1)"
+                    :title="'Remove ' + row.name" :aria-label="'Remove ' + row.name">&#128465;</button>
+                </td>
+              </tr>
+            </template>
+            <tr x-show="complete.rows.length === 0"><td colspan="3">No variables.</td></tr>
+            <tr>
+              <td colspan="2"></td>
+              <td class="action">
+                <button type="button" class="icon add" @click="addDialogVariable(complete)" title="Add a variable"
+                  aria-label="Add a variable">+</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="error" x-show="complete.error" x-text="complete.error"></p>
+        <p class="buttons">
+          <button type="button" @click="$refs.completeDialog.close()">Cancel</button>
+          <button type="submit" :disabled="complete.busy">Confirm</button>
         </p>
       </form>
     </dialog>
@@ -209,6 +249,7 @@
       <table>
         <thead>
           <tr>
+            <th class="action"><span class="visually-hidden">Complete</span></th>
             <th :aria-sort="ariaSort('task')">
               <button type="button" class="sort" @click="sortBy('task')">Task<span aria-hidden="true"
                 x-text="sortMark('task')"></span></button>
@@ -227,6 +268,11 @@
         <tbody>
           <template x-for="task in userTasks.items" :key="task.id">
             <tr>
+              <td class="action">
+                <button type="button" class="complete" @click="openComplete(task.id, task.nodeName || task.nodeId)"
+                  :title="'Complete ' + (task.nodeName || task.nodeId)"
+                  :aria-label="'Complete ' + (task.nodeName || task.nodeId)">&#10004;</button>
+              </td>
               <td x-text="task.nodeName || task.nodeId" :title="task.nodeId"></td>
               <td>
                 <a :href="instancesLink(task.processDefinition, '')" x-text="task.processDefinition"></a>
@@ -236,7 +282,7 @@
               <td x-text="formatDate(task.startDate)"></td>
             </tr>
           </template>
-          <tr x-show="userTasks.items.length === 0"><td colspan="4">No open user tasks.</td></tr>
+          <tr x-show="userTasks.items.length === 0"><td colspan="5">No open user tasks.</td></tr>
         </tbody>
       </table>
       <p class="pager">
@@ -368,6 +414,7 @@
       <table>
         <thead>
           <tr>
+            <th class="action"><span class="visually-hidden">Complete</span></th>
             <th>Node</th>
             <th :aria-sort="ariaSort('type')">
               <button type="button" class="sort" @click="sortBy('type')">Task type<span aria-hidden="true"
@@ -389,6 +436,14 @@
           <!-- the error is the last failure of the step; a failed step is pending, see stepState in app.js -->
           <template x-for="step in steps" :key="step.id">
             <tr>
+              <!-- a running userTask step is an open user task, identified by the id of the step -->
+              <td class="action">
+                <template x-if="step.type === 'userTask' && step.state === 'running'">
+                  <button type="button" class="complete" @click="openComplete(step.id, step.nodeName || step.nodeId)"
+                    :title="'Complete ' + (step.nodeName || step.nodeId)"
+                    :aria-label="'Complete ' + (step.nodeName || step.nodeId)">&#10004;</button>
+                </template>
+              </td>
               <td x-text="step.nodeName || step.nodeId" :title="step.nodeId"></td>
               <td>
                 <span x-text="step.type"></span>
@@ -413,7 +468,7 @@
               </td>
             </tr>
           </template>
-          <tr x-show="steps.length === 0"><td colspan="7">No steps.</td></tr>
+          <tr x-show="steps.length === 0"><td colspan="8">No steps.</td></tr>
         </tbody>
       </table>
     </section>
