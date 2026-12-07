@@ -29,7 +29,7 @@ The verdicts encode these rules, checked in this order; say why an issue was ski
 - `close: merged PR #P`: housekeeping, see section 4.
 - `skip: branch <name>`: a branch `feature/issue-<number>-*` / `bugfix/issue-<number>-*` exists on `origin` without a PR.
 - `skip: waiting for user`: the last comment on the issue is from Claude (a question was asked) and the user has not replied since. Claude posts as the user's account, so Claude comments start with the prefix `🤖 Claude:`; treat comments starting with it as Claude's.
-  Adding the `agent-implement` label after Claude's last comment (GitHub timeline `labeled` event), e.g. relabelling a refined issue from `agent-refine` to `agent-implement`, counts as the user's reply; Claude never changes labels.
+  Adding the `agent-implement` label after Claude's last comment (GitHub timeline `labeled` event), e.g. relabelling a refined issue from `agent-refine` to `agent-implement`, counts as the user's reply; Claude never adds or removes the `agent-*` labels.
 - `work`: start an implementing agent (section 2).
 
 If no issue has the verdict `work`, `follow-up`, `merge` or `close`, report that and stop.
@@ -57,7 +57,7 @@ Prompt for each agent (fill in the issue number, title, body, comments, URL from
 > 4. Otherwise commit (commit message ends with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`), `git push -u origin HEAD`, and open a PR with `gh pr create`. The PR body must contain `Closes #N` so GitHub closes the issue when the user merges it, and end with `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
 > 5. Comment on the issue with the PR link, prefixed `🤖 Claude:`.
 > 6. Never merge the PR and never close the issue yourself; the user reviews and merges in the GitHub web UI.
-> 7. Never add or remove labels on any issue, including issues you create; only the user labels issues.
+> 7. Never add or remove labels on any existing issue; only the user labels issues. Only when you create an issue, label it `claude` (always), `bug` if it is a bug and `UI` if it is UI related, and no other label.
 >
 > Report back in a few lines: PR URL, or the question you asked, or why you stopped.
 

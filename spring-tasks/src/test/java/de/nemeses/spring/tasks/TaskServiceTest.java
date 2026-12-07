@@ -91,13 +91,14 @@ public class TaskServiceTest {
     }
 
     @Test
-    public void testTriggerExecutesNow() {
+    public void testTriggerExecutesNow() throws InterruptedException {
         final long before = System.currentTimeMillis();
         this.taskService.trigger("testTaskImplementation", TestPayload.generate());
         final Date execution = this.persistence.persisted().getFirst().earliestExecution();
         Assertions.assertNotNull(execution, "execution set");
         Assertions.assertTrue(execution.getTime() >= before && execution.getTime() <= System.currentTimeMillis(),
             "executed now");
+        Assertions.assertNotNull(this.persistence.awaitFinished(), "task executed");
     }
 
     @Test
@@ -186,12 +187,6 @@ public class TaskServiceTest {
         Assertions.assertEquals(0, standalone.finishedCount(), "no task executed");
         service.stop();
         Assertions.assertFalse(service.isRunning(), "service stopped");
-    }
-
-    @Test
-    public void testNegativePoolSizeRejected() {
-        Assertions.assertThrows(IllegalArgumentException.class, () -> TaskServiceTest.properties(-1),
-            "negative pool size rejected");
     }
 
     private static StaticListableBeanFactory tasks() {

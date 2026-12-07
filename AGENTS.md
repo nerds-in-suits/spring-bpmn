@@ -34,7 +34,8 @@ Do **not** commit or push to `main`. Every task gets its own branch and pull req
 5. Commit on that branch, `git push -u origin HEAD`, then open a PR with `gh pr create`.
 6. Do not merge to `main` unless the user explicitly asks. The user normally reviews and merges PRs in the GitHub web UI, so stop after opening the PR.
 
-Never add or remove labels on GitHub issues, in particular `agent-refine` and `agent-implement`, not even on issues you create; only the user labels issues.
+Only when creating an issue, label it `claude` (always, to mark its reporter), `bug` if it is a bug and `UI` if it is UI related.
+Otherwise never add or remove labels on GitHub issues, in particular never `agent-refine` and `agent-implement`; only the user labels issues.
 Issues you write or refine have no acceptance criteria section; describe the change and the plan instead.
 
 Untracked local artifacts (`.claude/worktrees/`) are not part of the project; do not stage or commit them. Eclipse `bin/` output is git-ignored.
@@ -75,7 +76,7 @@ CI (`.github/workflows/`): `build.yml` runs `mvn clean install` on Java 25 for e
 - Let a `try` block span the whole method body or logical unit, not just the throwing line; split only when the same exception type needs different handling.
 - Logging: SLF4J via `LoggerFactory`, **no `Logger` fields or constants** (not even `private static final Logger LOG`); always call `LoggerFactory.getLogger(this.getClass())` at the call site.
 - Configuration: one `@ConfigurationProperties` record per module (`TaskProperties`, `JmsTaskProperties`, `JpaTaskProperties`) with `@DefaultValue` defaults, no hard-coded tuning constants.
-- Tests: JUnit 5 via `spring-boot-starter-test` (Vintage and Mockito excluded); tests run against real collaborators (real beans, in-memory or JPA repositories on H2), never Mockito mocks; Checkstyle rejects `org.mockito` imports.
+- Tests: JUnit 5 via `spring-boot-starter-test` (Vintage and Mockito excluded); tests run against real collaborators (real beans, in-memory or JPA repositories on H2), never Mockito mocks; Checkstyle rejects `org.mockito` imports. Assert an exception only if it is a checked exception of the signature, documented with `@throws` in the Javadoc of the tested API (not only of an implementation), or a contract of its type; do not test undocumented `RuntimeException`s.
 - New auto-configurations must be added to the `AutoConfiguration.imports` file of their module.
 - New task types are Spring beans implementing `TaskImplementation`; callers pass the **bean name**.
 - New task backends implement `TaskPersistence` with `@ConditionalOnMissingBean(TaskPersistence.class)`, so one backend wins.

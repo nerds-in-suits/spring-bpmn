@@ -10,6 +10,8 @@
  * The play button of a process definition asks for the variables in a dialog, one row each (added with the plus,
  * removed with the bin, values as in the variables table of an instance), starts an instance and shows it.
  * The instances page has the same button while it is filtered by an existing definition (see selectedDefinition).
+ * The check button of an open user task (on the user task page, and of a running userTask step on the instance page)
+ * asks for the variables in a dialog with the same table, completes the task and reloads the page (see openComplete).
  * The variables of a running instance are edited in a table and saved with one PATCH (see saveVariables).
  * The Upload button (only if config.json says deploymentEnabled) deploys the BPMN file chosen in the file picker.
  * Filters and sorting are passed to the REST API as query parameters; the URL of the API comes from config.json.
@@ -71,6 +73,9 @@ document.addEventListener('alpine:init', () => {
     diagram: { shown: false, message: null },
     // the start dialog: rows of { key, name, value (JSON text) } of the variables of the new instance
     start: { definition: null, rows: [], error: null, busy: false },
+    // the complete dialog: the id and name of the user task and rows of { key, name, value (JSON text) } of the
+    // variables to complete it with
+    complete: { task: null, name: null, rows: [], error: null, busy: false },
     upload: { message: null, error: null, busy: false },
     // the variables table of the instance: rows of { key, name, value (JSON text), original name or null if new },
     // and the original names of the removed rows
@@ -524,13 +529,17 @@ document.addEventListener('alpine:init', () => {
       return response;
     },
 
-    /** POSTs body as JSON and returns the JSON response; rejects with the detail of a problem response. */
+    /**
+     * POSTs body as JSON and returns the JSON response, null for 204 No Content; rejects with the detail of a problem
+     * response.
+     */
     async post(url, body) {
-      return (await this.request(url, {
+      const response = await this.request(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
-      })).json();
+      });
+      return response.status === 204 ? null : response.json();
     },
 
     /** PATCHes body as JSON Merge Patch and returns the JSON response; rejects with the detail of a problem response. */
@@ -597,31 +606,43 @@ document.addEventListener('alpine:init', () => {
       this.$refs.startDialog.showModal();
     },
 
-    /** Adds an empty row to the variables of the start dialog. */
-    addStartVariable() {
-      this.start.rows.push({ key: ++rowKey, name: '', value: '' });
+    /** Adds an empty row to the variables of a dialog, the start or the complete dialog. */
+    addDialogVariable(dialog) {
+      dialog.rows.push({ key: ++rowKey, name: '', value: '' });
     },
 
     /**
-     * Starts an instance with the variables of the rows of the dialog (values parsed by parseValue) and shows it;
-     * keeps the dialog open with the error if a name is empty or repeated, or the API rejects the start.
+     * @return the variables of the rows of a dialog (the start or the complete dialog), values parsed by parseValue;
+     *         null with the error of the dialog set if a name is empty or repeated
      */
-    async confirmStart() {
-      const names = this.start.rows.map((row) => row.name.trim());
+    dialogVariables(dialog) {
+      const names = dialog.rows.map((row) => row.name.trim());
       if (names.includes('')) {
-        this.start.error = 'Every variable needs a name.';
-        return;
+        dialog.error = 'Every variable needs a name.';
+        return null;
       }
       const repeated = names.find((name, index) => names.indexOf(name) !== index);
       if (repeated !== undefined) {
-        this.start.error = 'The variable ' + repeated + ' is listed twice.';
-        return;
+        dialog.error = 'The variable ' + repeated + ' is listed twice.';
+        return null;
       }
       const variables = {};
-      this.start.rows.forEach((row, index) => {
+      dialog.rows.forEach((row, index) => {
         variables[names[index]] = this.parseValue(row.value);
       });
-      this.start.error = null;
+      dialog.error = null;
+      return variables;
+    },
+
+    /**
+     * Starts an instance with the variables of the rows of the dialog (see dialogVariables) and shows it; keeps the
+     * dialog open with the error if a name is empty or repeated, or the API rejects the start.
+     */
+    async confirmStart() {
+      const variables = this.dialogVariables(this.start);
+      if (variables === null) {
+        return;
+      }
       this.start.busy = true;
       try {
         const instance = await this.post(this.api + '/process-instances',
@@ -632,6 +653,38 @@ document.addEventListener('alpine:init', () => {
         this.start.error = e.message;
       } finally {
         this.start.busy = false;
+      }
+    },
+
+    /**
+     * Opens the dialog that asks for the variables to complete an open user task.
+     * @param task the id of the user task, which is the id of its step
+     * @param name the name of the task shown in the dialog
+     */
+    openComplete(task, name) {
+      this.complete = { task, name, rows: [], error: null, busy: false };
+      this.$refs.completeDialog.showModal();
+    },
+
+    /**
+     * Completes the user task of the dialog with the variables of its rows (see dialogVariables) and reloads the data
+     * of the current route; keeps the dialog open with the error if a name is empty or repeated, or the API rejects
+     * the completion (e.g. 403 without the authority complete-user-task, 422 for a task completed meanwhile).
+     */
+    async confirmComplete() {
+      const variables = this.dialogVariables(this.complete);
+      if (variables === null) {
+        return;
+      }
+      this.complete.busy = true;
+      try {
+        await this.post(this.api + '/user-tasks/' + encodeURIComponent(this.complete.task) + '/complete', variables);
+        this.$refs.completeDialog.close();
+        await this.load();
+      } catch (e) {
+        this.complete.error = e.message;
+      } finally {
+        this.complete.busy = false;
       }
     },
 
