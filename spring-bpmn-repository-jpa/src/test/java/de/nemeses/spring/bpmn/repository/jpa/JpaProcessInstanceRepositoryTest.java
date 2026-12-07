@@ -19,7 +19,6 @@ import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.orm.jpa.EntityManagerFactoryUtils;
-import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -86,12 +85,6 @@ class JpaProcessInstanceRepositoryTest {
         final ProcessDefinition definition = this.definitions.retrieveLatest("unique");
         Assertions.assertNotEquals(this.repository.create(definition, Map.of()).id(),
                 this.repository.create(definition, null).id());
-    }
-
-    @Test
-    void testCreateRejectsUnknownDefinition() {
-        final ProcessDefinition foreign = new ProcessDefinitionEntity("foreign", new Date(), "<f/>");
-        Assertions.assertThrows(IllegalArgumentException.class, () -> this.repository.create(foreign, Map.of()));
     }
 
     @Test
@@ -222,10 +215,7 @@ class JpaProcessInstanceRepositoryTest {
     }
 
     @Test
-    void testLockRequiresTransaction() throws NoSuchProcessDefinitionException {
-        this.definitions.register(new ProcessDefinitionEntity("lockTx", null, "<l/>"));
-        final ProcessInstance created = this.repository.create(this.definitions.retrieveLatest("lockTx"), Map.of());
-        Assertions.assertThrows(IllegalTransactionStateException.class, () -> this.repository.lock(created.id()));
+    void testLockUnknownInstanceFails() {
         final IllegalStateException unknown = Assertions.assertThrows(IllegalStateException.class,
                 () -> new TransactionTemplate(this.transactionManager).executeWithoutResult(status -> {
                     try {

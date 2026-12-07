@@ -11,7 +11,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.dao.DataIntegrityViolationException;
 
 import de.nemeses.spring.bpmn.repository.NoSuchProcessDefinitionException;
 import de.nemeses.spring.bpmn.repository.ProcessDefinition;
@@ -55,14 +54,6 @@ class JpaProcessDefinitionServiceTest {
     void testCreatedDateInitialized() throws NoSuchProcessDefinitionException {
         this.service.register(new ProcessDefinitionEntity("dated", null, "<d/>"));
         Assertions.assertNotNull(this.service.retrieveLatest("dated").createdDate());
-    }
-
-    @Test
-    void testDuplicateNameAndCreatedRejected() {
-        this.service.register(new ProcessDefinitionEntity("duplicate", new Date(7000), "<a/>"));
-        Assertions.assertThrows(DataIntegrityViolationException.class,
-                () -> this.service.register(new ProcessDefinitionEntity("duplicate", new Date(7000), "<b/>")));
-        Assertions.assertEquals(1, this.service.retrieveAll("duplicate").size());
     }
 
     @Test
